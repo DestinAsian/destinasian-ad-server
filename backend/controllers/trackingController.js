@@ -273,7 +273,8 @@ const buildScopedMatches = async (accountId, query = {}) => {
           $or: [
             { name: searchRegex },
             { description: searchRegex },
-            { adCode: searchRegex }
+            { adCode: searchRegex },
+            { crmAdId: searchRegex }
           ]
         }).select('_id')
       : [],

@@ -222,8 +222,8 @@ export const adUnitAPI = {
     signal
   }),
   getBannerLibrary: (signal) => axiosInstance.get('/ad-units/library/banners', { signal }),
-  create: (data) => axiosInstance.post('/ad-units', data),
-  update: (id, data) => axiosInstance.put(`/ad-units/${id}`, data),
+  create: (data, config) => axiosInstance.post('/ad-units', data, config),
+  update: (id, data, config) => axiosInstance.put(`/ad-units/${id}`, data, config),
   delete: (id) => axiosInstance.delete(`/ad-units/${id}`),
   updateStatus: (id, status) => axiosInstance.put(`/ad-units/${id}`, { status })
 };

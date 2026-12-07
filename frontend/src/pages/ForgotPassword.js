@@ -33,8 +33,9 @@ function ForgotPassword({ onNavigate }) {
         {message && <div className="info-message">{message}</div>}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Email:</label>
+            <label htmlFor="forgot-email">Email:</label>
             <input
+              id="forgot-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}

@@ -274,163 +274,12 @@ function Users() {
       </header>
 
       <section className="users-card">
-        <h3>My Profile</h3>
-        <form className="users-form-grid" onSubmit={handleUpdateProfile}>
-          <input
-            type="text"
-            value={profileForm.name}
-            onChange={(e) => setProfileForm((prev) => ({ ...prev, name: e.target.value }))}
-            placeholder="Your name"
-            required
-          />
-          <input
-            type="email"
-            value={profileForm.email}
-            onChange={(e) => setProfileForm((prev) => ({ ...prev, email: e.target.value }))}
-            placeholder="Your email"
-            required
-          />
-          <button type="submit" className="btn btn-primary" disabled={Boolean(pendingAction)}>
-            {pendingAction?.type === 'profile' ? 'Updating…' : 'Update Profile'}
-          </button>
-        </form>
-
-        <form className="users-form-grid password-grid" onSubmit={handleUpdateMyPassword}>
-          <input
-            type="password"
-            value={passwordForm.currentPassword}
-            onChange={(e) => setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
-            placeholder="Current password"
-            required
-            autoComplete="current-password"
-          />
-          <input
-            type="password"
-            value={passwordForm.newPassword}
-            onChange={(e) => setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
-            placeholder="New password"
-            required
-            minLength={12}
-            maxLength={128}
-            autoComplete="new-password"
-          />
-          <input
-            type="password"
-            value={passwordForm.passwordConfirm}
-            onChange={(e) => setPasswordForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
-            placeholder="Confirm new password"
-            required
-            minLength={12}
-            maxLength={128}
-            autoComplete="new-password"
-          />
-          <button type="submit" className="btn btn-secondary" disabled={Boolean(pendingAction)}>
-            {pendingAction?.type === 'password' ? 'Updating…' : 'Change Password'}
-          </button>
-        </form>
-      </section>
-
-      {isOwner && (
-        <section className="users-card">
-          <h3>Add Editor</h3>
-          <form className="users-form-grid" onSubmit={handleCreateEditor}>
-            <input
-              type="text"
-              value={createForm.name}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, name: e.target.value }))}
-              placeholder="Name"
-              required
-            />
-            <input
-              type="email"
-              value={createForm.email}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, email: e.target.value }))}
-              placeholder="Email"
-              required
-              autoComplete="email"
-            />
-            <input
-              type="password"
-              value={createForm.password}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
-              placeholder="Temporary password"
-              required
-              minLength={12}
-              maxLength={128}
-              autoComplete="new-password"
-            />
-            <input
-              type="password"
-              value={createForm.passwordConfirm}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
-              placeholder="Confirm temporary password"
-              required
-              minLength={12}
-              maxLength={128}
-              autoComplete="new-password"
-            />
-            <button type="submit" className="btn btn-primary" disabled={Boolean(pendingAction)}>
-              {pendingAction?.type === 'create' ? 'Creating…' : 'Create Editor'}
-            </button>
-          </form>
-        </section>
-      )}
-
-      {isOwner && (
-        <section className="users-card">
-          <h3>Transfer Ownership</h3>
-          <p className="users-note">
-            This will demote your account to editor and assign owner to an existing active editor account.
-            The new owner will be required to complete 2FA setup if not already enabled.
-          </p>
-          <form className="users-form-grid" onSubmit={handleTransferOwnership}>
-            <input
-              type="email"
-              value={transferForm.targetEmail}
-              onChange={(e) => setTransferForm((prev) => ({ ...prev, targetEmail: e.target.value }))}
-              placeholder="Target editor email"
-              required
-              autoComplete="email"
-            />
-            <input
-              type="password"
-              value={transferForm.currentPassword}
-              onChange={(e) => setTransferForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
-              placeholder="Current owner password"
-              required
-              autoComplete="current-password"
-            />
-            <input
-              type="text"
-              value={transferForm.twoFactorToken}
-              onChange={(e) => setTransferForm((prev) => ({ ...prev, twoFactorToken: e.target.value }))}
-              placeholder="Current owner 2FA code"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              required
-              autoComplete="one-time-code"
-            />
-            <input
-              type="text"
-              value={transferForm.confirmationText}
-              onChange={(e) => setTransferForm((prev) => ({ ...prev, confirmationText: e.target.value }))}
-              placeholder='Type "TRANSFER OWNERSHIP"'
-              required
-            />
-            <button type="submit" className="btn btn-danger" disabled={Boolean(pendingAction)}>
-              {pendingAction?.type === 'transfer' ? 'Transferring…' : 'Transfer Ownership'}
-            </button>
-          </form>
-        </section>
-      )}
-
-      <section className="users-card">
         <h3>All Users</h3>
         {isOwner && (
           <div className="users-owner-action-token">
-            <label>Owner 2FA code for sensitive actions:</label>
+            <label htmlFor="users-owner-2fa">Owner 2FA code for sensitive actions:</label>
             <input
+              id="users-owner-2fa"
               type="text"
               value={ownerActionTwoFactorToken}
               onChange={(e) => setOwnerActionTwoFactorToken(e.target.value)}
@@ -443,16 +292,16 @@ function Users() {
           </div>
         )}
         <div className="users-table-wrap">
-          <table className="users-table">
+          <table className="users-table" role="table" aria-label="All Users">
             <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Updated</th>
-                {isOwner && <th>Actions</th>}
+              <tr role="row">
+                <th role="columnheader" scope="col">Name</th>
+                <th role="columnheader" scope="col">Email</th>
+                <th role="columnheader" scope="col">Role</th>
+                <th role="columnheader" scope="col">Status</th>
+                <th role="columnheader" scope="col">Created</th>
+                <th role="columnheader" scope="col">Updated</th>
+                {isOwner && <th role="columnheader" scope="col">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -460,35 +309,37 @@ function Users() {
                 const isRowOwner = row.role === 'owner';
                 const isRowEditing = editingUserId === row.id;
                 return (
-                  <tr key={row.id}>
-                    <td>
+                  <tr key={row.id} role="row">
+                    <td role="cell" data-label="Name">
                       {isRowEditing ? (
                         <input
                           type="text"
+                          aria-label="Name"
                           value={editForm.name}
                           onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
                         />
                       ) : row.name}
                     </td>
-                    <td>
+                    <td role="cell" data-label="Email">
                       {isRowEditing ? (
                         <input
                           type="email"
+                          aria-label="Email"
                           value={editForm.email}
                           onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
                         />
                       ) : row.email}
                     </td>
-                    <td><span className={`role-pill role-${row.role}`}>{row.role}</span></td>
-                    <td>
+                    <td role="cell" data-label="Role"><span className={`role-pill role-${row.role}`}>{row.role}</span></td>
+                    <td role="cell" data-label="Status">
                       <span className={`status-pill ${row.isActive ? 'active' : 'disabled'}`}>
                         {row.isActive ? 'active' : 'disabled'}
                       </span>
                     </td>
-                    <td>{row.createdAt ? new Date(row.createdAt).toLocaleString() : '-'}</td>
-                    <td>{row.updatedAt ? new Date(row.updatedAt).toLocaleString() : '-'}</td>
+                    <td role="cell" data-label="Created">{row.createdAt ? new Date(row.createdAt).toLocaleString() : '-'}</td>
+                    <td role="cell" data-label="Updated">{row.updatedAt ? new Date(row.updatedAt).toLocaleString() : '-'}</td>
                     {isOwner && (
-                      <td>
+                      <td role="cell" data-label="Actions">
                         {!isRowOwner && (
                           <div className="users-actions">
                             {isRowEditing ? (
@@ -542,24 +393,28 @@ function Users() {
           <div className="users-reset-box">
             <h4>Reset Editor Password</h4>
             <div className="users-form-grid">
-              <input
-                type="password"
-                value={resetPasswordForm.newPassword}
-                onChange={(e) => setResetPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
-                placeholder="New password"
-                minLength={12}
-                maxLength={128}
-                autoComplete="new-password"
-              />
-              <input
-                type="password"
-                value={resetPasswordForm.passwordConfirm}
-                onChange={(e) => setResetPasswordForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
-                placeholder="Confirm password"
-                minLength={12}
-                maxLength={128}
-                autoComplete="new-password"
-              />
+              <label className="users-field">
+                <span>New password</span>
+                <input
+                  type="password"
+                  value={resetPasswordForm.newPassword}
+                  onChange={(e) => setResetPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                />
+              </label>
+              <label className="users-field">
+                <span>Confirm password</span>
+                <input
+                  type="password"
+                  value={resetPasswordForm.passwordConfirm}
+                  onChange={(e) => setResetPasswordForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                />
+              </label>
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
@@ -584,6 +439,185 @@ function Users() {
           </div>
         )}
       </section>
+
+      <section className="users-card">
+        <h3>My Profile</h3>
+        <form className="users-form-grid" onSubmit={handleUpdateProfile}>
+          <label className="users-field">
+            <span>Name</span>
+            <input
+              type="text"
+              value={profileForm.name}
+              onChange={(e) => setProfileForm((prev) => ({ ...prev, name: e.target.value }))}
+              required
+            />
+          </label>
+          <label className="users-field">
+            <span>Email</span>
+            <input
+              type="email"
+              value={profileForm.email}
+              onChange={(e) => setProfileForm((prev) => ({ ...prev, email: e.target.value }))}
+              required
+            />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={Boolean(pendingAction)}>
+            {pendingAction?.type === 'profile' ? 'Updating…' : 'Update Profile'}
+          </button>
+        </form>
+
+        <form className="users-form-grid password-grid" onSubmit={handleUpdateMyPassword}>
+          <label className="users-field">
+            <span>Current password</span>
+            <input
+              type="password"
+              value={passwordForm.currentPassword}
+              onChange={(e) => setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
+              required
+              autoComplete="current-password"
+            />
+          </label>
+          <label className="users-field">
+            <span>New password</span>
+            <input
+              type="password"
+              value={passwordForm.newPassword}
+              onChange={(e) => setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
+              required
+              minLength={12}
+              maxLength={128}
+              autoComplete="new-password"
+            />
+          </label>
+          <label className="users-field">
+            <span>Confirm new password</span>
+            <input
+              type="password"
+              value={passwordForm.passwordConfirm}
+              onChange={(e) => setPasswordForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
+              required
+              minLength={12}
+              maxLength={128}
+              autoComplete="new-password"
+            />
+          </label>
+          <button type="submit" className="btn btn-secondary" disabled={Boolean(pendingAction)}>
+            {pendingAction?.type === 'password' ? 'Updating…' : 'Change Password'}
+          </button>
+        </form>
+      </section>
+
+      {isOwner && (
+        <section className="users-card">
+          <h3>Add Editor</h3>
+          <form className="users-form-grid" onSubmit={handleCreateEditor}>
+            <label className="users-field">
+              <span>Name</span>
+              <input
+                type="text"
+                value={createForm.name}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, name: e.target.value }))}
+                required
+              />
+            </label>
+            <label className="users-field">
+              <span>Email</span>
+              <input
+                type="email"
+                value={createForm.email}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, email: e.target.value }))}
+                required
+                autoComplete="email"
+              />
+            </label>
+            <label className="users-field">
+              <span>Temporary password</span>
+              <input
+                type="password"
+                value={createForm.password}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
+                required
+                minLength={12}
+                maxLength={128}
+                autoComplete="new-password"
+              />
+            </label>
+            <label className="users-field">
+              <span>Confirm temporary password</span>
+              <input
+                type="password"
+                value={createForm.passwordConfirm}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
+                required
+                minLength={12}
+                maxLength={128}
+                autoComplete="new-password"
+              />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={Boolean(pendingAction)}>
+              {pendingAction?.type === 'create' ? 'Creating…' : 'Create Editor'}
+            </button>
+          </form>
+        </section>
+      )}
+
+      {isOwner && (
+        <section className="users-card">
+          <h3>Transfer Ownership</h3>
+          <p className="users-note">
+            This will demote your account to editor and assign owner to an existing active editor account.
+            The new owner will be required to complete 2FA setup if not already enabled.
+          </p>
+          <form className="users-form-grid" onSubmit={handleTransferOwnership}>
+            <label className="users-field">
+              <span>Target editor email</span>
+              <input
+                type="email"
+                value={transferForm.targetEmail}
+                onChange={(e) => setTransferForm((prev) => ({ ...prev, targetEmail: e.target.value }))}
+                required
+                autoComplete="email"
+              />
+            </label>
+            <label className="users-field">
+              <span>Current owner password</span>
+              <input
+                type="password"
+                value={transferForm.currentPassword}
+                onChange={(e) => setTransferForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
+                required
+                autoComplete="current-password"
+              />
+            </label>
+            <label className="users-field">
+              <span>Current owner 2FA code</span>
+              <input
+                type="text"
+                value={transferForm.twoFactorToken}
+                onChange={(e) => setTransferForm((prev) => ({ ...prev, twoFactorToken: e.target.value }))}
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                autoComplete="one-time-code"
+              />
+            </label>
+            <label className="users-field">
+              <span>Confirmation</span>
+              <input
+                type="text"
+                value={transferForm.confirmationText}
+                onChange={(e) => setTransferForm((prev) => ({ ...prev, confirmationText: e.target.value }))}
+                placeholder='Type "TRANSFER OWNERSHIP"'
+                required
+              />
+            </label>
+            <button type="submit" className="btn btn-danger" disabled={Boolean(pendingAction)}>
+              {pendingAction?.type === 'transfer' ? 'Transferring…' : 'Transfer Ownership'}
+            </button>
+          </form>
+        </section>
+      )}
     </div>
   );
 }

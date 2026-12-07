@@ -33,7 +33,6 @@ const getFileExtension = (fileName = "") => {
 function AdUnitForm({
   adUnit,
   submitting,
-  campaignId,
   campaign,
   saveRevision = 0,
   onSubmit,
@@ -41,7 +40,6 @@ function AdUnitForm({
 }) {
   const [formData, setFormData] = useState({
     name: "",
-    campaignId,
     inventoryIds: [],
     startDate: "",
     endDate: "",
@@ -79,7 +77,6 @@ function AdUnitForm({
 
       setFormData({
         name: adUnit.name || "",
-        campaignId: adUnit.campaignId || campaignId,
         inventoryIds:
           multiInventories.length > 0
             ? multiInventories
@@ -97,15 +94,11 @@ function AdUnitForm({
       setInventoryOrdering(multiInventories.length > 0 ? multiInventories : fallbackInventory ? [fallbackInventory] : []);
     } else {
       const defaultStartDate = getRecommendedStartDate();
-      const defaultEndDate = campaign?.endDate
-        ? formatToLocalDateTime(campaign.endDate)
-        : "";
       setFormData({
         name: "",
-        campaignId,
         inventoryIds: [],
         startDate: defaultStartDate,
-        endDate: defaultEndDate,
+        endDate: "",
         imageUrl: "",
         clickUrl: "",
       });
@@ -129,7 +122,7 @@ function AdUnitForm({
     // Only a new editor or an acknowledged save establishes a new baseline.
     // A background refresh of the parent must not discard a dirty draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adUnit?._id, campaignId, saveRevision]);
+  }, [adUnit?._id, saveRevision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -199,7 +192,7 @@ function AdUnitForm({
     const oldStartCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
     if (!formData.name.trim()) {
-      newErrors.name = "Ad unit name is required";
+      newErrors.name = "Banner ad name is required";
     }
 
     if (
@@ -262,18 +255,18 @@ function AdUnitForm({
         const startDateTime = new Date(formData.startDate);
         if (startDateTime < campaignStart) {
           newErrors.startDate =
-            "Start date and time cannot be before campaign start";
+            "Start date and time cannot be before the existing delivery window";
         }
       }
     }
 
-    if (!formData.imageUrl) {
+    if (!formData.imageUrl && !adUnit?.htmlCreative && !adUnit?.iframeUrl) {
       newErrors.imageUrl = "1:1 image is required";
     }
 
-    if (!formData.clickUrl.trim()) {
+    if (!formData.clickUrl.trim() && (!isEditingAdUnit || adUnit?.clickUrl)) {
       newErrors.clickUrl = "Click-through URL is required";
-    } else {
+    } else if (formData.clickUrl.trim()) {
       try {
         new URL(formData.clickUrl);
       } catch (err) {
@@ -353,7 +346,6 @@ function AdUnitForm({
       ? bannerLibrary.filter((banner) => {
       const searchableText = [
         banner?.name,
-        banner?.campaign?.name,
         banner?.mimeType
       ].filter(Boolean).join(" ").toLowerCase();
       return searchableText.includes(normalizedBannerLibrarySearch);
@@ -476,7 +468,6 @@ function AdUnitForm({
       const normalizedInventoryIds = [...new Set(formData.inventoryIds)];
       const submitData = {
         name: formData.name,
-        campaign: formData.campaignId,
         imageUrl: formData.imageUrl,
         clickUrl: formData.clickUrl,
       };
@@ -573,10 +564,10 @@ function AdUnitForm({
   );
 
   const bannerLibraryContent = (
-    <div className="banner-library-panel" aria-label="Banner Ads Library">
+    <div className="banner-library-panel" aria-label="Banner Library">
       <div className="banner-library-header">
         <div>
-          <span className="banner-library-title">Banner Ads Library</span>
+          <span className="banner-library-title">Banner Library</span>
           <span className="banner-library-helper">
             Choose an existing uploaded banner, or close this window and upload new material.
           </span>
@@ -636,7 +627,7 @@ function AdUnitForm({
                     {banner.name || "Untitled banner"}
                   </span>
                   <span className="banner-library-meta">
-                    {banner.campaign?.name || "No campaign"}
+                    {banner.mimeType || "Image"}
                   </span>
                 </span>
               </button>

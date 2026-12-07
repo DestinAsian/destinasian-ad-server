@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { sortAlphabetically } from '../utils/listOrdering';
 
-function AccountSelector() {
+function AccountSelector({ filterClassName }) {
+  const selectId = useId();
   const { currentAccount, accounts, selectAccount } = useAuth();
   const { notifyError, notifySuccess } = useToast();
   const [switchingAccount, setSwitchingAccount] = useState(false);
@@ -32,25 +33,37 @@ function AccountSelector() {
     return null;
   }
 
+  const select = (
+    <select
+      id={selectId}
+      value={currentAccount.id}
+      onChange={(event) => handleSelectAccount(event.target.value)}
+      className={filterClassName ? 'account-select dashboard-filter-select' : 'account-select'}
+      disabled={switchingAccount}
+      aria-busy={switchingAccount}
+    >
+      {sortedAccounts.map((account) => (
+        <option key={account.id} value={account.id}>
+          {account.name}
+        </option>
+      ))}
+    </select>
+  );
+
+  if (filterClassName) {
+    return (
+      <div className={`dashboard-filter-field ${filterClassName}`}>
+        <label htmlFor={selectId} className="account-list-label">Account</label>
+        {select}
+      </div>
+    );
+  }
+
   return (
     <div className="account-selector">
       <div className="account-header">
-        <span className="account-label">Account:</span>
-        <div className="account-dropdown">
-          <select
-            value={currentAccount.id}
-            onChange={(e) => handleSelectAccount(e.target.value)}
-            className="account-select"
-            disabled={switchingAccount}
-            aria-busy={switchingAccount}
-          >
-            {sortedAccounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <label htmlFor={selectId} className="account-label">Account:</label>
+        <div className="account-dropdown">{select}</div>
       </div>
     </div>
   );

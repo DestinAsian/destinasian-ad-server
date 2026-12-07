@@ -330,3 +330,42 @@
     grid-template-columns: 1fr;
   }
 }
+
+.account-create-form {
+  align-items: end;
+}
+
+.account-create-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-create-field .account-list-label {
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .account-card .account-card-footer {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .account-card-footer > .btn-primary {
+    grid-column: 1 / -1;
+  }
+
+  .account-card .account-card-footer .btn {
+    min-height: 40px;
+    padding-inline: 6px;
+  }
+
+  .account-card .account-info {
+    grid-template-columns: minmax(78px, max-content) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .account-card .account-info .value {
+    overflow-wrap: anywhere;
+  }
+}

@@ -7,26 +7,18 @@ import { useConfirm } from "../contexts/ConfirmContext";
 import { getApiErrorMessage } from "../utils/apiError";
 import {
   doesInventoryMatchSearch,
-  filterCampaignEntriesForInventorySearch,
+  filterBannersForInventorySearch,
+  getBannerChannelIds,
 } from "../utils/inventorySearch";
 import { sortSelectedFirst } from "../utils/listOrdering";
-import { isAdUnitRunning } from "../utils/deliveryEligibility";
+import { getBannerDeliveryStatus, isAdUnitRunning } from "../utils/deliveryEligibility";
 import { buildCmsScriptTag } from "../utils/cmsScript";
 import "../styles/Inventory.css";
 
-const isAdUnitLinkedToChannel = (adUnit, channelId) => {
-  const targetId = String(channelId || "");
-  if (!targetId) return false;
+const isAdUnitLinkedToChannel = (adUnit, channelId) =>
+  Boolean(channelId) && getBannerChannelIds(adUnit).has(String(channelId));
 
-  const inventoryIds = Array.isArray(adUnit?.inventories)
-    ? adUnit.inventories.map((entry) => String(entry?._id || entry))
-    : [];
-  const primaryInventoryId = adUnit?.inventory
-    ? String(adUnit.inventory?._id || adUnit.inventory)
-    : null;
-
-  return inventoryIds.includes(targetId) || primaryInventoryId === targetId;
-};
+const formatMetric = (value) => new Intl.NumberFormat("en-US").format(Number(value) || 0);
 
 function Inventory({ searchQuery = "" }) {
   const { currentAccount, user, accounts } = useAuth();
@@ -192,73 +184,11 @@ function Inventory({ searchQuery = "" }) {
       );
       const runningAdUnits = inventory.isActive ? linkedAdUnits.filter(isRunningAdUnit) : [];
 
-      const buildCampaignEntries = (sourceAdUnits) => {
-        const campaignMap = new Map();
-        sourceAdUnits.forEach((adUnit) => {
-          const campaignId = String(
-            adUnit?.campaign?._id ||
-              adUnit?.campaign ||
-              `campaign-unavailable-${adUnit._id}`,
-          );
-          const campaignName = adUnit?.campaign?.name || "Campaign unavailable";
-          const campaignStatus = adUnit?.campaign?.status || "unavailable";
-          if (!campaignMap.has(campaignId)) {
-            campaignMap.set(campaignId, {
-              campaignId,
-              campaignName,
-              campaignStatus,
-              adUnits: [],
-            });
-          }
-          campaignMap.get(campaignId).adUnits.push(adUnit);
-        });
-        return [...campaignMap.values()].sort((a, b) =>
-          String(a.campaignName || "").localeCompare(
-            String(b.campaignName || ""),
-            undefined,
-            { sensitivity: "base" },
-          ),
-        );
-      };
-
-      const linkedCampaigns = buildCampaignEntries(linkedAdUnits);
-      const runningCampaigns = buildCampaignEntries(runningAdUnits);
-      const linkedImpressions = linkedAdUnits.reduce(
-        (sum, adUnit) => sum + Number(adUnit?.impressions || 0),
-        0,
-      );
-      const linkedClicks = linkedAdUnits.reduce(
-        (sum, adUnit) => sum + Number(adUnit?.clicks || 0),
-        0,
-      );
-      const linkedCtr =
-        linkedImpressions > 0 ? (linkedClicks / linkedImpressions) * 100 : 0;
-      const runningImpressions = runningAdUnits.reduce(
-        (sum, adUnit) => sum + Number(adUnit?.impressions || 0),
-        0,
-      );
-      const runningClicks = runningAdUnits.reduce(
-        (sum, adUnit) => sum + Number(adUnit?.clicks || 0),
-        0,
-      );
-      const runningCtr =
-        runningImpressions > 0 ? (runningClicks / runningImpressions) * 100 : 0;
-
       detailsMap.set(String(inventory._id), {
         linkedCount: linkedAdUnits.length,
         runningCount: runningAdUnits.length,
-        linkedMetrics: {
-          impressions: linkedImpressions,
-          clicks: linkedClicks,
-          ctr: linkedCtr,
-        },
-        runningMetrics: {
-          impressions: runningImpressions,
-          clicks: runningClicks,
-          ctr: runningCtr,
-        },
-        linkedCampaigns,
-        runningCampaigns,
+        linkedAdUnits,
+        runningAdUnits,
       });
     });
 
@@ -331,14 +261,14 @@ function Inventory({ searchQuery = "" }) {
         if (!details) return false;
         const summaryView =
           inventorySummaryViewById[inventory?._id] || "linked";
-        const campaignEntries =
+        const currentBanners =
           summaryView === "running"
-            ? details.runningCampaigns
-            : details.linkedCampaigns;
+            ? details.runningAdUnits
+            : details.linkedAdUnits;
 
         return doesInventoryMatchSearch(
           inventory,
-          campaignEntries,
+          currentBanners,
           normalizedSearch,
         );
       })
@@ -742,155 +672,155 @@ function Inventory({ searchQuery = "" }) {
           >
             Refreshing…
           </span>
-          <AccountSelector />
+          <AccountSelector filterClassName="inventory-account-filter" />
         </div>
       </header>
 
-      <div className={`ad-unit-cms ${isCmsSetupExpanded ? "is-expanded" : ""}`}>
-        <button
-          type="button"
-          className="ad-unit-cms-toggle"
-          aria-expanded={isCmsSetupExpanded}
-          onClick={() => setIsCmsSetupExpanded((prev) => !prev)}
-        >
-          <span className="ad-unit-cms-label">CMS Setup</span>
-          <span className="ad-unit-cms-toggle-icon" aria-hidden="true">
-            {isCmsSetupExpanded ? "▾" : "▸"}
-          </span>
-        </button>
-        {isCmsSetupExpanded && (
-          <div className="ad-unit-cms-body">
-            <div className="ad-unit-cms-description">
-              Add this script inside the {`<Head>`} element of your website or
-              CMS template.
-            </div>
-            {cmsScriptTag ? (
-              <code className="ad-unit-cms-code">{cmsScriptTag}</code>
-            ) : (
-              <p role="alert">The public delivery URL is not configured correctly. Configure REACT_APP_API_URL or REACT_APP_DELIVERY_URL before copying the CMS tag.</p>
-            )}
-            <div className="ad-unit-cms-actions">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={!cmsScriptTag}
-                onClick={async () => {
-                  await copyToClipboard(`${cmsScriptTag}\n`);
-                }}
-              >
-                Copy CMS Tag
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-      <div
-        className={`inventory-card create-ad-channel-card ${isCreateCardExpanded ? "is-expanded" : "is-collapsed"}`}
-      >
-        <button
-          type="button"
-          className="ad-unit-cms-toggle create-ad-channel-toggle"
-          aria-expanded={isCreateCardExpanded}
-          onClick={() => setIsCreateCardExpanded((prev) => !prev)}
-        >
-          <h3>Create Ad Channel</h3>
-          <span className="ad-unit-cms-toggle-icon" aria-hidden="true">
-            {isCreateCardExpanded ? "▾" : "▸"}
-          </span>
-        </button>
-        {isCreateCardExpanded && (
-          <div className="create-ad-channel-body">
-            <form onSubmit={handleCreate} className="inventory-form">
-              <label className="inventory-field">
-                <span>Name</span>
-                <input
-                  type="text"
-                  placeholder="e.g., Homepage Banner"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  required
-                />
-              </label>
-              <label className="inventory-field">
-                <span>Key <small>Optional</small></span>
-                <input
-                  type="text"
-                  placeholder="e.g., homepage-banner"
-                  value={form.key}
-                  onChange={(e) => setForm({ ...form, key: e.target.value })}
-                />
-              </label>
-              <label className="inventory-field">
-                <span>Description <small>Optional</small></span>
-                <input
-                  type="text"
-                  placeholder="Describe where this channel is used"
-                  value={form.description}
-                  onChange={(e) =>
-                    setForm({ ...form, description: e.target.value })
-                  }
-                />
-              </label>
-              <div className="inventory-form-adunits">
-                <div className="inventory-form-adunits-header">
-                  <div className="inventory-form-adunits-label">Ad Units</div>
-                  <span>{form.adUnitIds.length} selected</span>
-                </div>
-                {sortedAdUnits.length === 0 ? (
-                  <p className="no-data">No ad units available.</p>
-                ) : (
-                  <div className="selectable-checkbox-list inventory-adunit-list">
-                    {createAdUnitOptions.map((adUnit) => {
-                      const adUnitId = String(adUnit._id);
-                      const checked = createAdUnitSelection.has(adUnitId);
-                      const campaignName =
-                        adUnit?.campaign?.name || "Campaign unavailable";
-                      return (
-                        <label
-                          key={adUnitId}
-                          className={`selectable-checkbox-item ${checked ? "selected" : ""}`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => {
-                              setForm((prev) => {
-                                const set = new Set(
-                                  prev.adUnitIds.map((id) => String(id)),
-                                );
-                                if (set.has(adUnitId)) set.delete(adUnitId);
-                                else set.add(adUnitId);
-                                return { ...prev, adUnitIds: [...set] };
-                              });
-                            }}
-                          />
-                          <span className="inventory-adunit-choice-text">
-                            <span className="inventory-adunit-choice-name">
-                              {adUnit.name}
-                            </span>
-                            <span className="inventory-adunit-choice-meta">
-                              Campaign: {campaignName}
-                            </span>
-                            <span className="inventory-adunit-choice-meta">
-                              Status: {adUnit.status || "unknown"}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
+      <div className="inventory-setup-actions">
+        <div className={`ad-unit-cms ${isCmsSetupExpanded ? "is-expanded" : ""}`}>
+          <button
+            type="button"
+            className="ad-unit-cms-toggle"
+            aria-expanded={isCmsSetupExpanded}
+            onClick={() => setIsCmsSetupExpanded((prev) => !prev)}
+          >
+            <span className="ad-unit-cms-label">CMS Setup</span>
+            <span className="ad-unit-cms-toggle-icon" aria-hidden="true">
+              {isCmsSetupExpanded ? "▾" : "▸"}
+            </span>
+          </button>
+          {isCmsSetupExpanded && (
+            <div className="ad-unit-cms-body">
+              <div className="ad-unit-cms-description">
+                Add this script inside the {`<Head>`} element of your website or
+                CMS template.
               </div>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={Boolean(pendingAction)}
-              >
-                {pendingAction?.type === "create" ? "Creating…" : "Create"}
-              </button>
-            </form>
-          </div>
-        )}
+              {cmsScriptTag ? (
+                <code className="ad-unit-cms-code">{cmsScriptTag}</code>
+              ) : (
+                <p role="alert">The public delivery URL is not configured correctly. Configure REACT_APP_API_URL or REACT_APP_DELIVERY_URL before copying the CMS tag.</p>
+              )}
+              <div className="ad-unit-cms-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={!cmsScriptTag}
+                  onClick={async () => {
+                    await copyToClipboard(`${cmsScriptTag}\n`);
+                  }}
+                >
+                  Copy CMS Tag
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        <div
+          className={`inventory-card create-ad-channel-card ${isCreateCardExpanded ? "is-expanded" : "is-collapsed"}`}
+        >
+          <button
+            type="button"
+            className="ad-unit-cms-toggle create-ad-channel-toggle"
+            aria-expanded={isCreateCardExpanded}
+            onClick={() => setIsCreateCardExpanded((prev) => !prev)}
+          >
+            <h3>Create Ad Channel</h3>
+            <span className="ad-unit-cms-toggle-icon" aria-hidden="true">
+              {isCreateCardExpanded ? "▾" : "▸"}
+            </span>
+          </button>
+          {isCreateCardExpanded && (
+            <div className="create-ad-channel-body">
+              <form onSubmit={handleCreate} className="inventory-form">
+                <label className="inventory-field">
+                  <span>Name</span>
+                  <input
+                    type="text"
+                    placeholder="e.g., Homepage Banner"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    required
+                  />
+                </label>
+                <label className="inventory-field">
+                  <span>Key <small>Optional</small></span>
+                  <input
+                    type="text"
+                    placeholder="e.g., homepage-banner"
+                    value={form.key}
+                    onChange={(e) => setForm({ ...form, key: e.target.value })}
+                  />
+                </label>
+                <label className="inventory-field">
+                  <span>Description <small>Optional</small></span>
+                  <input
+                    type="text"
+                    placeholder="Describe where this channel is used"
+                    value={form.description}
+                    onChange={(e) =>
+                      setForm({ ...form, description: e.target.value })
+                    }
+                  />
+                </label>
+                <div className="inventory-form-adunits">
+                  <div className="inventory-form-adunits-header">
+                    <div className="inventory-form-adunits-label">Ad Units</div>
+                    <span>{form.adUnitIds.length} selected</span>
+                  </div>
+                  {sortedAdUnits.length === 0 ? (
+                    <p className="no-data">No ad units available.</p>
+                  ) : (
+                    <div className="selectable-checkbox-list inventory-adunit-list">
+                      {createAdUnitOptions.map((adUnit) => {
+                        const adUnitId = String(adUnit._id);
+                        const checked = createAdUnitSelection.has(adUnitId);
+                        return (
+                          <label
+                            key={adUnitId}
+                            className={`selectable-checkbox-item ${checked ? "selected" : ""}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                setForm((prev) => {
+                                  const set = new Set(
+                                    prev.adUnitIds.map((id) => String(id)),
+                                  );
+                                  if (set.has(adUnitId)) set.delete(adUnitId);
+                                  else set.add(adUnitId);
+                                  return { ...prev, adUnitIds: [...set] };
+                                });
+                              }}
+                            />
+                            <span className="inventory-adunit-choice-text">
+                              <span className="inventory-adunit-choice-name">
+                                {adUnit.name}
+                              </span>
+                              <span className="inventory-adunit-choice-meta">
+                                CRM Ad ID {adUnit.crmAdId || "Pending"}
+                              </span>
+                              <span className="inventory-adunit-choice-meta">
+                                {getBannerDeliveryStatus(adUnit)}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={Boolean(pendingAction)}
+                >
+                  {pendingAction?.type === "create" ? "Creating…" : "Create"}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
       </div>
 
       <section
@@ -1091,9 +1021,6 @@ function Inventory({ searchQuery = "" }) {
                             {editAdUnitOptions.map((adUnit) => {
                               const adUnitId = String(adUnit._id);
                               const checked = editAdUnitSelection.has(adUnitId);
-                              const campaignName =
-                                adUnit?.campaign?.name ||
-                                "Campaign unavailable";
                               return (
                                 <label
                                   key={adUnitId}
@@ -1121,10 +1048,10 @@ function Inventory({ searchQuery = "" }) {
                                       {adUnit.name}
                                     </span>
                                     <span className="inventory-adunit-choice-meta">
-                                      Campaign: {campaignName}
+                                      CRM Ad ID {adUnit.crmAdId || "Pending"}
                                     </span>
                                     <span className="inventory-adunit-choice-meta">
-                                      Status: {adUnit.status || "unknown"}
+                                      {getBannerDeliveryStatus(adUnit)}
                                     </span>
                                   </span>
                                 </label>
@@ -1163,19 +1090,17 @@ function Inventory({ searchQuery = "" }) {
                         ) || {
                           linkedCount: 0,
                           runningCount: 0,
-                          linkedMetrics: { impressions: 0, clicks: 0, ctr: 0 },
-                          runningMetrics: { impressions: 0, clicks: 0, ctr: 0 },
-                          linkedCampaigns: [],
-                          runningCampaigns: [],
+                          linkedAdUnits: [],
+                          runningAdUnits: [],
                         };
                         const summaryView = getSummaryView(inventory._id);
-                        const unfilteredCampaigns =
+                        const unfilteredBanners =
                           summaryView === "running"
-                            ? details.runningCampaigns
-                            : details.linkedCampaigns;
-                        const currentCampaigns =
-                          filterCampaignEntriesForInventorySearch(
-                            unfilteredCampaigns,
+                            ? details.runningAdUnits
+                            : details.linkedAdUnits;
+                        const currentBanners =
+                          filterBannersForInventorySearch(
+                            unfilteredBanners,
                             searchQuery,
                             inventory.name,
                           );
@@ -1319,74 +1244,23 @@ function Inventory({ searchQuery = "" }) {
                                           {details.runningCount}
                                         </button>
                                       </div>
-                                      {currentCampaigns.length === 0 ? (
+                                      {currentBanners.length === 0 ? (
                                         <div className="inventory-performance-empty">
                                           {summaryView === "running"
-                                            ? "No running ad units in this ad channel."
-                                            : "No linked ad units in this ad channel."}
+                                            ? "No running Ad Units in this channel."
+                                            : "No linked Ad Units in this channel."}
                                         </div>
                                       ) : (
-                                        <div className="inventory-campaign-list">
-                                          {currentCampaigns.map(
-                                            (campaignEntry) => (
-                                              <div
-                                                key={campaignEntry.campaignId}
-                                                className="inventory-campaign-item"
-                                              >
-                                                <div className="inventory-campaign-title">
-                                                  Campaign:{" "}
-                                                  {campaignEntry.campaignName}
-                                                </div>
-                                                <div className="inventory-campaign-status">
-                                                  Status:{" "}
-                                                  {campaignEntry.campaignStatus}
-                                                </div>
-                                                {campaignEntry.adUnits.map(
-                                                  (adUnit) => (
-                                                    <div
-                                                      key={adUnit._id}
-                                                      className="inventory-adunit-line"
-                                                    >
-                                                      <span>
-                                                        Ad Unit: {adUnit.name}
-                                                      </span>
-                                                      <span>
-                                                        Status: {adUnit.status}
-                                                      </span>
-                                                      <span>
-                                                        Impressions:{" "}
-                                                        {new Intl.NumberFormat(
-                                                          "en-US",
-                                                        ).format(
-                                                          Number(
-                                                            adUnit.impressions ||
-                                                              0,
-                                                          ),
-                                                        )}
-                                                      </span>
-                                                      <span>
-                                                        Clicks:{" "}
-                                                        {new Intl.NumberFormat(
-                                                          "en-US",
-                                                        ).format(
-                                                          Number(
-                                                            adUnit.clicks || 0,
-                                                          ),
-                                                        )}
-                                                      </span>
-                                                      <span>
-                                                        CTR:{" "}
-                                                        {Number(
-                                                          adUnit.ctr || 0,
-                                                        ).toFixed(2)}
-                                                        %
-                                                      </span>
-                                                    </div>
-                                                  ),
-                                                )}
-                                              </div>
-                                            ),
-                                          )}
+                                        <div className="inventory-banner-list">
+                                          {currentBanners.map((banner) => (
+                                            <div key={banner._id} className="inventory-adunit-line">
+                                              <strong>{banner.name}</strong>
+                                              <span>{getBannerDeliveryStatus(banner)}</span>
+                                              <span>Impressions {formatMetric(banner.impressions)}</span>
+                                              <span>Clicks {formatMetric(banner.clicks)}</span>
+                                              <span>CTR {(Number(banner.ctr) || 0).toFixed(2)}%</span>
+                                            </div>
+                                          ))}
                                         </div>
                                       )}
                                     </div>

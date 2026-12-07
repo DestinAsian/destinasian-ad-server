@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "./contexts/AuthContext";
 import Dashboard from "./pages/Dashboard";
+import AdUnits from "./pages/AdUnits";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AccountManagement from "./pages/AccountManagement";
@@ -13,7 +14,7 @@ import "./styles/Consistency.css";
 
 const pageRoutes = {
   dashboard: "/dashboard",
-  campaigns: "/campaigns",
+  adUnits: "/ad-units",
   inventory: "/inventory",
   users: "/users",
   accounts: "/accounts",
@@ -26,7 +27,7 @@ const pageRoutes = {
 const routePages = Object.entries(pageRoutes).reduce((acc, [page, path]) => {
   acc[path] = page;
   return acc;
-}, { "/": "dashboard" });
+}, { "/": "dashboard", "/campaigns": "adUnits", "/banner-ads": "adUnits" });
 
 const authPages = new Set(["login", "signup", "forgot", "reset"]);
 
@@ -60,6 +61,12 @@ function App() {
       setCurrentPage("dashboard");
     }
   }, [isAuthenticated, currentPage]);
+
+  useEffect(() => {
+    if (currentPage === "adUnits" && window.location.pathname !== pageRoutes.adUnits) {
+      window.history.replaceState(window.history.state, "", pageRoutes.adUnits);
+    }
+  }, [currentPage]);
 
   useEffect(() => {
     if (window.location.pathname === "/reset-password" && window.location.search) {
@@ -164,8 +171,8 @@ function App() {
     user?.role === "owner" && user?.twoFactorSetupRequired;
 
   const topbarSearchCopy = {
-    dashboard: "Search Ad Units / Banners...",
-    campaigns: "Search Campaigns or Ad Units...",
+    dashboard: "Search Ad Units...",
+    adUnits: "Search Ad Units...",
     inventory: "Search Ad Channels or Ad Units...",
   };
   const topbarSearchPlaceholder =
@@ -198,7 +205,7 @@ function App() {
           <span className="app-title-sub">Ad Server Dashboard</span>
         </h1>
         {(currentPage === "dashboard" ||
-          currentPage === "campaigns" ||
+          currentPage === "adUnits" ||
           currentPage === "inventory") && (
           <div className="app-search-wrap">
             <input
@@ -219,10 +226,10 @@ function App() {
             Dashboard
           </button>
           <button
-            onClick={() => handleNavigate("campaigns")}
-            className={`app-nav-button ${currentPage === "campaigns" ? "is-active" : ""}`}
+            onClick={() => handleNavigate("adUnits")}
+            className={`app-nav-button ${currentPage === "adUnits" ? "is-active" : ""}`}
           >
-            Campaigns
+            Ad Units
           </button>
           <div className="app-nav-dropdown" ref={adminDropdownRef}>
             <button
@@ -277,10 +284,10 @@ function App() {
         </div>
       </div>
       {currentPage === "dashboard" && (
-        <Dashboard view="overview" searchQuery={headerSearch} />
+        <Dashboard searchQuery={headerSearch} />
       )}
-      {currentPage === "campaigns" && (
-        <Dashboard view="campaigns" searchQuery={headerSearch} />
+      {currentPage === "adUnits" && (
+        <AdUnits searchQuery={headerSearch} />
       )}
       {currentPage === "accounts" && <AccountManagement />}
       {currentPage === "inventory" && <Inventory searchQuery={headerSearch} />}

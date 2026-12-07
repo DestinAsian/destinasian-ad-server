@@ -63,8 +63,9 @@ function ResetPassword({ onNavigate, initialToken = '' }) {
         )}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>New Password:</label>
+            <label htmlFor="reset-new-password">New Password:</label>
             <input
+              id="reset-new-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -76,8 +77,9 @@ function ResetPassword({ onNavigate, initialToken = '' }) {
             />
           </div>
           <div className="form-group">
-            <label>Confirm New Password:</label>
+            <label htmlFor="reset-confirm-password">Confirm New Password:</label>
             <input
+              id="reset-confirm-password"
               type="password"
               value={passwordConfirm}
               onChange={(e) => setPasswordConfirm(e.target.value)}
@@ -96,13 +98,12 @@ function ResetPassword({ onNavigate, initialToken = '' }) {
           {!token && (
             <button
               type="button"
-              className="link-button"
+              className="link-button auth-recovery-action"
               onClick={() => onNavigate('forgot')}
             >
               Request a new reset link
             </button>
           )}
-          {!token && ' · '}
           <button
             type="button"
             className="link-button"

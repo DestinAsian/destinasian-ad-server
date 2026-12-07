@@ -959,3 +959,49 @@ img,
     min-width: 0;
   }
 }
+
+@media (max-width: 1024px) {
+  .app-topbar {
+    gap: 8px 12px;
+    padding: 10px 16px;
+  }
+
+  .app-title-main {
+    font-size: 30px;
+    letter-spacing: -1px;
+  }
+
+  .app-title-sub {
+    margin-top: 3px;
+    font-size: 13px;
+  }
+
+  .app-search-input,
+  .app-nav-button,
+  .app-logout-button {
+    min-height: 40px;
+  }
+
+  .app-nav-button,
+  .app-logout-button {
+    padding-inline: 11px;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-toolbar {
+    gap: 6px;
+    font-size: 0.78rem;
+  }
+
+  .app-greeting {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    max-width: 42%;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.75rem;
+  }
+}

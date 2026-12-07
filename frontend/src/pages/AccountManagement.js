@@ -235,7 +235,7 @@ function AccountManagement() {
       <header className="account-page-header users-header">
         <div>
           <h2>My Accounts</h2>
-          <p>Manage account access, sharing, and account-level campaign and ad channel overview.</p>
+          <p>Manage account access, sharing, and account-level ad unit and ad channel overview.</p>
         </div>
         {refreshing && <span className="users-refresh-status">Refreshing…</span>}
       </header>
@@ -244,13 +244,15 @@ function AccountManagement() {
         <section className="account-create-card users-card">
           <h3>Add Account</h3>
           <form className="account-create-form" onSubmit={handleCreateAccount}>
-            <input
-              type="text"
-              value={newAccountName}
-              onChange={(e) => setNewAccountName(e.target.value)}
-              placeholder="Account name"
-              disabled={creatingAccount}
-            />
+            <label className="account-create-field">
+              <span className="account-list-label">Account name</span>
+              <input
+                type="text"
+                value={newAccountName}
+                onChange={(e) => setNewAccountName(e.target.value)}
+                disabled={creatingAccount}
+              />
+            </label>
             <button type="submit" className="btn btn-primary" disabled={creatingAccount}>
               {creatingAccount ? 'Creating...' : 'Create Account'}
             </button>
@@ -283,6 +285,7 @@ function AccountManagement() {
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       className="edit-input"
+                      aria-label="Account name"
                       autoFocus
                     />
                     <button
@@ -324,14 +327,6 @@ function AccountManagement() {
                 </p>
 
                 <div className="account-stats">
-                  <div className="stat">
-                    <span className="stat-label">Campaigns</span>
-                    <span className="stat-value">{summary.campaignCount || 0}</span>
-                  </div>
-                  <div className="stat">
-                    <span className="stat-label">Active</span>
-                    <span className="stat-value">{summary.activeCampaignCount || 0}</span>
-                  </div>
                   <div className="stat">
                     <span className="stat-label">Ad Channels</span>
                     <span className="stat-value">{summary.inventoryCount || 0}</span>

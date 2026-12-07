@@ -69,7 +69,7 @@ exports.isCampaignDeliverable = isCampaignDeliverable;
 
 const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const ensureUniqueAdUnitName = async ({ accountId, campaignId, name, excludeAdUnitId }) => {
+const ensureUniqueAdUnitName = async ({ accountId, campaignId, name, excludeAdUnitId, session = null }) => {
   const normalizedName = String(name || '').trim();
   if (!normalizedName) return;
 
@@ -83,7 +83,7 @@ const ensureUniqueAdUnitName = async ({ accountId, campaignId, name, excludeAdUn
     duplicateFilter._id = { $ne: excludeAdUnitId };
   }
 
-  const duplicateExists = await AdUnit.exists(duplicateFilter);
+  const duplicateExists = await applySession(AdUnit.exists(duplicateFilter), session);
   if (duplicateExists) {
     const error = new Error('An Ad Unit with this name already exists in the selected Campaign');
     error.statusCode = 409;
@@ -382,26 +382,16 @@ exports.linkCreatedAdUnitToCampaign = linkCreatedAdUnitToCampaign;
 
 exports.createAdUnit = async (req, res) => {
   try {
-    const { name, description, campaign, imageUrl, htmlCreative, iframeUrl, clickUrl, width } = req.body;
+    const { name, description, campaign, imageUrl, htmlCreative, iframeUrl, clickUrl, width, aspectRatio } = req.body;
     const dateValidation = validateDateWindowForCreate(req.body);
     if (!dateValidation.valid) {
       return res.status(dateValidation.statusCode).json({ error: dateValidation.error });
     }
 
-    const campaignDoc = await Campaign.findById(campaign);
-    if (!campaignDoc) {
-      return res.status(404).json({ error: 'Campaign not found' });
+    const campaignId = toObjectIdString(campaign);
+    if (campaign !== undefined && !campaignId) {
+      return res.status(400).json({ error: 'Invalid Campaign ID' });
     }
-
-    if (campaignDoc.account.toString() !== req.user.accountId) {
-      return res.status(403).json({ error: 'Not authorized to use this campaign' });
-    }
-
-    await ensureUniqueAdUnitName({
-      accountId: req.user.accountId,
-      campaignId: campaignDoc._id,
-      name
-    });
 
     const inventoryDocs = await resolveInventoryDocs({
       accountId: req.user.accountId,
@@ -412,30 +402,59 @@ exports.createAdUnit = async (req, res) => {
       return res.status(400).json({ error: 'At least one inventory is required' });
     }
 
-    const fields = {
-      user: req.user.id,
-      account: req.user.accountId,
-      name,
-      description,
-      campaign,
-      inventory: inventoryDocs[0]._id,
-      inventories: inventoryDocs.map((inventoryDoc) => inventoryDoc._id),
-      startDate: dateValidation.startDate,
-      endDate: dateValidation.endDate,
-      adCode: `ad-${randomUUID()}`,
-      imageUrl,
-      htmlCreative,
-      iframeUrl,
-      clickUrl,
-      width: width || '100%'
-    };
-
+    const adCode = `ad-${randomUUID()}`;
     const adUnit = await runAtomicMutation(async (session) => {
-      const adUnit = new AdUnit(fields);
-      await assignCrmAdIdToAdUnit(adUnit, {
-        session
+      let campaignDoc;
+      if (campaignId) {
+        campaignDoc = await applySession(Campaign.findById(campaignId), session);
+        if (!campaignDoc) {
+          throw Object.assign(new Error('Campaign not found'), { statusCode: 404 });
+        }
+        if (String(campaignDoc.account) !== String(req.user.accountId)) {
+          throw Object.assign(new Error('Not authorized to use this campaign'), { statusCode: 403 });
+        }
+        if (campaignDoc.managedByBanner) {
+          throw Object.assign(new Error('Create this Ad Unit without an existing Campaign.'), { statusCode: 409 });
+        }
+        await ensureUniqueAdUnitName({
+          accountId: req.user.accountId,
+          campaignId: campaignDoc._id,
+          name,
+          session
+        });
+      } else {
+        // New banners own their schedule. The internal record keeps the
+        // existing delivery, tracking and CRM references intact.
+        campaignDoc = new Campaign({
+          user: req.user.id,
+          account: req.user.accountId,
+          name: `Banner ${adCode}`,
+          startDate: new Date(0),
+          managedByBanner: true
+        });
+        await campaignDoc.save({ session });
+      }
+
+      const adUnit = new AdUnit({
+        user: req.user.id,
+        account: req.user.accountId,
+        name,
+        description,
+        campaign: campaignDoc._id,
+        inventory: inventoryDocs[0]._id,
+        inventories: inventoryDocs.map((inventoryDoc) => inventoryDoc._id),
+        startDate: dateValidation.startDate,
+        endDate: dateValidation.endDate,
+        adCode,
+        imageUrl,
+        htmlCreative,
+        iframeUrl,
+        clickUrl,
+        width: width || '100%',
+        aspectRatio
       });
-      await adUnit.save(session ? { session } : undefined);
+      await assignCrmAdIdToAdUnit(adUnit, { campaignDoc, session });
+      await adUnit.save({ session });
 
       const campaignLinked = await linkCreatedAdUnitToCampaign({
         adUnit,
@@ -443,11 +462,8 @@ exports.createAdUnit = async (req, res) => {
         accountId: req.user.accountId,
         session
       });
-
       if (!campaignLinked) {
-        const error = new Error('Campaign is no longer available. The Ad Unit was not created.');
-        error.statusCode = 409;
-        throw error;
+        throw Object.assign(new Error('The Ad Unit could not be linked. Try again.'), { statusCode: 409 });
       }
       return adUnit;
     }, { requireTransaction: true });
@@ -681,6 +697,9 @@ exports.updateAdUnit = async (req, res) => {
 
       if (nextCampaignDoc.account.toString() !== req.user.accountId) {
         return res.status(403).json({ error: 'Not authorized to use this campaign' });
+      }
+      if (nextCampaignDoc.managedByBanner && String(nextCampaignDoc._id) !== String(previousCampaignId)) {
+        return res.status(409).json({ error: 'This delivery record belongs to a different Ad Unit.' });
       }
     }
 

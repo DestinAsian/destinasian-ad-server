@@ -21,6 +21,7 @@ const campaignSchema = new mongoose.Schema(
       type: String,
       trim: true
     },
+    managedByBanner: Boolean,
     campaignCode: {
       type: Number,
       min: 1,

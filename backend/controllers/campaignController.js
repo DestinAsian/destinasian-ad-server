@@ -470,7 +470,7 @@ exports.createCampaign = async (req, res) => {
 
 exports.getAllCampaigns = async (req, res) => {
   try {
-    const filter = { account: req.user.accountId };
+    const filter = { account: req.user.accountId, managedByBanner: { $ne: true } };
     const summaryView = isAdUnitSummaryView(req.query.view);
     const searchTerm = normalizeString(req.query.search);
     const requestedSearchScope = String(req.query.searchScope || 'all').trim().toLowerCase();
@@ -767,6 +767,9 @@ exports.updateCampaign = async (req, res) => {
     if (!campaign.account || campaign.account.toString() !== req.user.accountId) {
       return res.status(403).json({ error: 'Not authorized to update this campaign' });
     }
+    if (campaign.managedByBanner) {
+      return res.status(409).json({ error: 'Manage this record from its Ad Unit.' });
+    }
     assertExpectedRevision(campaign, req.body._expectedUpdatedAt);
 
     const dateValidation = validateCampaignUpdateDates({ payload: req.body, campaign });
@@ -842,6 +845,9 @@ exports.deleteCampaign = async (req, res) => {
       return res.status(403).json({ error: 'Not authorized to delete this campaign' });
     }
 
+    if (campaign.managedByBanner) {
+      return res.status(409).json({ error: 'Manage this record from its Ad Unit.' });
+    }
     const linkedAdUnitCount = await AdUnit.countDocuments({
       account: req.user.accountId,
       campaign: campaign._id
@@ -943,6 +949,9 @@ exports.updateCampaignAdUnitInventories = async (req, res) => {
       return res.status(403).json({ error: 'Not authorized to update this campaign' });
     }
 
+    if (campaign.managedByBanner) {
+      return res.status(409).json({ error: 'Manage this record from its Ad Unit.' });
+    }
     const mappings = Array.isArray(req.body.mappings) ? req.body.mappings : [];
     await runAtomicMutation(async (session) => {
       await applyAdUnitInventoryMappings({

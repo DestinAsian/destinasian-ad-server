@@ -167,3 +167,94 @@
     font-size: 24px;
   }
 }
+
+.auth-container {
+  min-height: 100dvh;
+  padding: 16px;
+  background:
+    radial-gradient(ellipse at top, var(--accent-soft), transparent 65%),
+    var(--bg-base);
+}
+
+.auth-container .auth-card {
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid var(--line-soft);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-soft);
+}
+
+.auth-container .auth-card h2 {
+  margin: 0 0 20px;
+  color: var(--ink-strong);
+  font: 600 clamp(1.8rem, 4vw, 2.25rem)/1 "EB Garamond", serif;
+}
+
+.auth-card .form-group {
+  margin-bottom: 14px;
+}
+
+.auth-card .form-group > input {
+  border-color: var(--line-strong);
+}
+
+.auth-card .form-group > input:focus {
+  border-color: var(--accent-strong);
+  box-shadow: var(--focus-ring);
+}
+
+.auth-card .link-button {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-card .auth-toggle {
+  margin: 14px 0 0;
+}
+
+.auth-card .auth-owner-note,
+.auth-card .auth-session-note {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.auth-card .auth-session-note {
+  margin: 0;
+}
+
+.auth-card .auth-recovery-action {
+  display: block;
+  width: 100%;
+  min-height: var(--control-height);
+  margin: 0 auto 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+.auth-card.auth-card-2fa {
+  max-width: 480px;
+}
+
+.auth-card-2fa .info-message,
+.auth-card-2fa .token-box {
+  margin-bottom: 12px;
+}
+
+.auth-card-2fa .token-value {
+  margin-bottom: 0;
+}
+
+.auth-qr {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 12px;
+}
+
+.auth-qr img {
+  width: min(220px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}

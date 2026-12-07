@@ -1,54 +1,24 @@
-const normalizeSearch = (value) =>
-  String(value || "")
-    .trim()
-    .toLowerCase();
+const normalizeSearch = (value) => String(value || "").trim().toLowerCase();
 
-const titleIncludes = (title, normalizedSearch) =>
-  String(title || "").toLowerCase().includes(normalizedSearch);
+export const getBannerChannelIds = (banner) => new Set([
+  banner?.inventory,
+  ...(Array.isArray(banner?.inventories) ? banner.inventories : []),
+].filter(Boolean).map((channel) => String(channel._id || channel)));
 
-const hasMatchingAdUnit = (campaignEntries, normalizedSearch) =>
-  (Array.isArray(campaignEntries) ? campaignEntries : []).some(
-    (campaignEntry) =>
-      (Array.isArray(campaignEntry?.adUnits)
-        ? campaignEntry.adUnits
-        : []
-      ).some((adUnit) => titleIncludes(adUnit?.name, normalizedSearch)),
-  );
-
-export const doesInventoryMatchSearch = (
-  inventory = {},
-  campaignEntries = [],
-  searchQuery = "",
-) => {
-  const normalizedSearch = normalizeSearch(searchQuery);
-  if (!normalizedSearch) return true;
-
-  return (
-    titleIncludes(inventory?.name, normalizedSearch) ||
-    hasMatchingAdUnit(campaignEntries, normalizedSearch)
-  );
+export const matchesBannerSearch = (banner, query) => {
+  const search = normalizeSearch(query);
+  return !search || [banner?.name, banner?.description, banner?.adCode, banner?.crmAdId]
+    .some((value) => normalizeSearch(value).includes(search));
 };
 
-export const filterCampaignEntriesForInventorySearch = (
-  campaignEntries = [],
-  searchQuery = "",
-  inventoryName = "",
-) => {
-  const normalizedSearch = normalizeSearch(searchQuery);
-  if (
-    !normalizedSearch ||
-    titleIncludes(inventoryName, normalizedSearch)
-  ) {
-    return campaignEntries;
-  }
+const matchesChannelName = (name, query) =>
+  normalizeSearch(name).includes(normalizeSearch(query));
 
-  return campaignEntries
-    .map((campaignEntry) => ({
-      ...campaignEntry,
-      adUnits: (Array.isArray(campaignEntry?.adUnits)
-        ? campaignEntry.adUnits
-        : []
-      ).filter((adUnit) => titleIncludes(adUnit?.name, normalizedSearch)),
-    }))
-    .filter((campaignEntry) => campaignEntry.adUnits.length > 0);
-};
+export const doesInventoryMatchSearch = (inventory, banners, query) =>
+  matchesChannelName(inventory?.name, query) ||
+  banners.some((banner) => matchesBannerSearch(banner, query));
+
+export const filterBannersForInventorySearch = (banners, query, inventoryName) =>
+  matchesChannelName(inventoryName, query)
+    ? banners
+    : banners.filter((banner) => matchesBannerSearch(banner, query));

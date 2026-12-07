@@ -54,12 +54,12 @@ function TwoFactorSetup() {
 
   return (
     <div className="auth-container">
-      <div className="auth-card" style={{ maxWidth: '520px' }}>
+      <div className="auth-card auth-card-2fa">
         <h2>Set Up Two-Factor Authentication</h2>
         <p className="info-message">
           Owner account protection is required. Scan this QR code in Google Authenticator and enter a 6-digit code.
         </p>
-        <p className="info-message">Signed in as: <strong>{user?.email}</strong></p>
+        <p className="auth-session-note">Signed in as: <strong>{user?.email}</strong></p>
         {error && <div className="error-message">{error}</div>}
         {success && <div className="info-message">{success}</div>}
 
@@ -68,8 +68,8 @@ function TwoFactorSetup() {
         ) : (
           <>
             {qrCodeDataUrl && (
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
-                <img src={qrCodeDataUrl} alt="2FA QR Code" style={{ width: 220, height: 220 }} />
+              <div className="auth-qr">
+                <img src={qrCodeDataUrl} alt="2FA QR Code" width="220" height="220" />
               </div>
             )}
             <div className="token-box">
@@ -79,8 +79,9 @@ function TwoFactorSetup() {
 
             <form onSubmit={handleVerify}>
               <div className="form-group">
-                <label>Authenticator Code:</label>
+                <label htmlFor="setup-authenticator-code">Authenticator Code:</label>
                 <input
+                  id="setup-authenticator-code"
                   type="text"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}

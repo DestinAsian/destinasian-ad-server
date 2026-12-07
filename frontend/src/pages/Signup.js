@@ -56,8 +56,9 @@ function Signup({ onNavigate, ownerExists = false }) {
         {error && <div className="error-message">{error}</div>}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Name:</label>
+            <label htmlFor="signup-name">Name:</label>
             <input
+              id="signup-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -68,8 +69,9 @@ function Signup({ onNavigate, ownerExists = false }) {
             />
           </div>
           <div className="form-group">
-            <label>Account Name (optional):</label>
+            <label htmlFor="signup-account">Account Name (optional):</label>
             <input
+              id="signup-account"
               type="text"
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
@@ -79,8 +81,9 @@ function Signup({ onNavigate, ownerExists = false }) {
             />
           </div>
           <div className="form-group">
-            <label>Email:</label>
+            <label htmlFor="signup-email">Email:</label>
             <input
+              id="signup-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -90,8 +93,9 @@ function Signup({ onNavigate, ownerExists = false }) {
             />
           </div>
           <div className="form-group">
-            <label>Password:</label>
+            <label htmlFor="signup-password">Password:</label>
             <input
+              id="signup-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -104,8 +108,9 @@ function Signup({ onNavigate, ownerExists = false }) {
             />
           </div>
           <div className="form-group">
-            <label>Confirm Password:</label>
+            <label htmlFor="signup-confirm-password">Confirm Password:</label>
             <input
+              id="signup-confirm-password"
               type="password"
               value={passwordConfirm}
               onChange={(e) => setPasswordConfirm(e.target.value)}

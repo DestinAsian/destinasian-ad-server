@@ -58,8 +58,9 @@ function Login({ onNavigate, canRegister = true }) {
         {!requiresTwoFactor ? (
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label>Email:</label>
+              <label htmlFor="login-email">Email:</label>
               <input
+                id="login-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -69,8 +70,9 @@ function Login({ onNavigate, canRegister = true }) {
               />
             </div>
             <div className="form-group">
-              <label>Password:</label>
+              <label htmlFor="login-password">Password:</label>
               <input
+                id="login-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -90,8 +92,9 @@ function Login({ onNavigate, canRegister = true }) {
               {twoFactorPendingUser?.email ? ` for ${twoFactorPendingUser.email}` : ''}.
             </div>
             <div className="form-group">
-              <label>2FA Code:</label>
+              <label htmlFor="login-2fa-code">2FA Code:</label>
               <input
+                id="login-2fa-code"
                 type="text"
                 value={twoFactorToken}
                 onChange={(e) => setTwoFactorToken(e.target.value)}
@@ -134,7 +137,7 @@ function Login({ onNavigate, canRegister = true }) {
         ) : null}
 
         {!requiresTwoFactor && !canRegister ? (
-          <p className="auth-toggle">
+          <p className="auth-toggle auth-owner-note">
             Owner is already configured. Ask the owner to grant editor access.
           </p>
         ) : null}

@@ -1544,7 +1544,9 @@
 }
 
 .campaigns-header-filter {
-  min-width: 220px;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 330px;
 }
 
 .campaigns-new-button {
@@ -2196,6 +2198,13 @@
 
 .campaigns-section-panel {
   padding: 28px;
+}
+
+.campaigns-section-panel.ad-units-table-panel {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .sidebar h2,
@@ -3395,6 +3404,10 @@
     padding: 0 20px 24px;
   }
 
+  .campaigns-main-content > .campaigns-page {
+    padding-inline: 0;
+  }
+
   .campaigns-top-filters {
     grid-template-columns: 1fr;
   }
@@ -3455,9 +3468,10 @@
     min-width: 0;
   }
 
-  .campaigns-header-filter,
-  .campaigns-header-controls .account-selector {
+  .campaigns-header-filter {
+    flex: none;
     width: 100%;
+    max-width: none;
   }
 
   .dashboard-filter-grid,
@@ -3809,4 +3823,258 @@
   .inventory-selector-order-note {
     text-align: left;
   }
+}
+
+.dashboard-overview-page {
+  padding: 18px clamp(16px, 2.4vw, 34px) 28px;
+}
+
+.dashboard-overview-page .dashboard-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+
+.dashboard-overview-page .dashboard-page-header h1 {
+  margin: 0;
+  font: 600 2.35rem/1 "EB Garamond", serif;
+  color: var(--ink-strong);
+}
+
+.dashboard-overview-controls .dashboard-filter-field,
+.dashboard-overview-controls .dashboard-date-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.overview-account-filter {
+  grid-column: -2 / -1;
+}
+
+@media (min-width: 1701px) {
+  .dashboard-overview-page .dashboard-overview-controls {
+    max-width: 1282px;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 330px);
+  }
+}
+
+@media (max-width: 1700px) {
+  .dashboard-overview-page .dashboard-page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.dashboard-overview-page .dashboard-overview {
+  display: grid;
+  grid-template-areas:
+    "breakdown totals"
+    "chart chart";
+  padding: 0;
+}
+
+.dashboard-overview-page .dashboard-breakdown-panel {
+  grid-area: breakdown;
+}
+
+.dashboard-overview-page .dashboard-kpi-stack {
+  grid-area: totals;
+}
+
+.dashboard-overview-page .dashboard-chart-panel {
+  grid-area: chart;
+  min-width: 0;
+}
+
+.ad-units-scroll-hint {
+  display: none;
+  margin: 0 0 8px;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.ad-units-scroll-region:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+
+.modal-content.ad-unit-editor-modal {
+  display: flex;
+  flex-direction: column;
+  max-width: 1024px;
+  overflow: hidden;
+}
+
+.ad-unit-editor-modal > .modal-header {
+  flex: 0 0 auto;
+}
+
+.ad-unit-editor-modal > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px 0;
+  scroll-padding-bottom: 84px;
+}
+
+.ad-unit-editor-modal .ad-unit-form .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-soft);
+  background: var(--bg-elevated);
+}
+
+.ad-unit-editor-modal .form-actions > .btn {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .ad-units-scroll-hint {
+    display: block;
+  }
+}
+
+@media (max-width: 1024px) {
+  .dashboard-overview-page .dashboard-overview {
+    grid-template-areas: "totals" "chart" "breakdown";
+    gap: 14px;
+  }
+
+  .dashboard-overview-page .dashboard-kpi-stack {
+    gap: 8px;
+  }
+
+  .dashboard-kpi-stack .dashboard-kpi-card {
+    min-width: 0;
+    min-height: 80px;
+    padding: 10px;
+  }
+
+  .dashboard-kpi-stack .stat-value {
+    font-size: clamp(1rem, 2.5vw, 1.65rem);
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-overview-page .dashboard-breakdown-list {
+    max-height: 360px;
+  }
+
+  .modal-content.ad-unit-editor-modal {
+    width: min(calc(100vw - 32px), 960px);
+    height: 88dvh;
+    max-height: none;
+  }
+
+  .ad-unit-editor-modal .ad-unit-form .form-row {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-overview-page .dashboard-kpi-stack {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dashboard-overview-page .dashboard-chart-panel {
+    padding: 16px;
+  }
+
+  .dashboard-overview-page .dashboard-chart-canvas {
+    height: 195px;
+  }
+
+  .dashboard-overview-page .dashboard-chart-canvas > .no-data:only-child {
+    margin: 0;
+  }
+
+  .dashboard-overview-page .dashboard-chart-canvas:has(> .no-data:only-child) {
+    height: auto;
+  }
+
+  .campaign-table.ad-unit-management-table {
+    width: 820px;
+    min-width: 100%;
+    table-layout: fixed;
+  }
+
+  .ad-unit-management-table th {
+    white-space: normal;
+  }
+
+  .ad-unit-management-table th:first-child {
+    width: 92px;
+  }
+
+  .ad-unit-management-table th:nth-child(2) {
+    width: clamp(188px, calc(100vw - 162px), 275px);
+  }
+
+  .ad-unit-management-table .campaign-table-adunit-name {
+    padding-left: 9px !important;
+  }
+
+  .ad-unit-management-table .campaign-table-adunit-cell {
+    gap: 8px;
+  }
+
+  .ad-unit-management-table .campaign-table-adunit-name-button {
+    overflow-wrap: anywhere;
+  }
+
+  .modal-content.ad-unit-editor-modal {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .ad-unit-editor-modal > .modal-header {
+    padding-top: max(16px, env(safe-area-inset-top));
+  }
+
+  .ad-unit-editor-modal .ad-unit-form,
+  .ad-unit-editor-modal .ad-unit-form .form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keep missing previews the same size as loaded Ad Unit previews. */
+.ad-unit-management-table .campaign-table-preview-empty {
+  width: 62px;
+  height: 62px;
+}
+
+@media (max-width: 768px) {
+  .ad-unit-management-table .campaign-table-preview-empty {
+    width: 50px;
+    height: 50px;
+  }
+}
+
+@media (min-width: 1400px) {
+  .ad-unit-management-table {
+    table-layout: fixed;
+  }
+
+  .ad-unit-management-table th:nth-child(1) { width: 9%; }
+  .ad-unit-management-table th:nth-child(2) { width: 40%; }
+  .ad-unit-management-table th:nth-child(3) { width: 12.4%; }
+  .ad-unit-management-table th:nth-child(4) { width: 12.8%; }
+  .ad-unit-management-table th:nth-child(5) { width: 6.3%; }
+  .ad-unit-management-table th:nth-child(6) { width: 9.5%; }
+  .ad-unit-management-table th:nth-child(7) { width: 10%; }
 }
