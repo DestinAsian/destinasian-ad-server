@@ -1,16 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { adUnitAPI, inventoryAPI, API_BASE_URL } from "../services/api";
-import AccountSelector from "../components/AccountSelector";
+import BannerPreview from "../components/BannerPreview";
+import ChannelPicker from "../components/ChannelPicker";
+import Modal from "../components/Modal";
+import ReportingFilters from "../components/ReportingFilters";
+import UiIcon from "../components/UiIcon";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { useConfirm } from "../contexts/ConfirmContext";
 import { getApiErrorMessage } from "../utils/apiError";
+import { channelFormFailure, channelSaveConfirmation, emptyChannelForm, sameBannerSelection, slugifyChannelKey, validateChannelForm } from "../utils/channelFormGuards";
 import {
   doesInventoryMatchSearch,
   filterBannersForInventorySearch,
   getBannerChannelIds,
 } from "../utils/inventorySearch";
-import { sortSelectedFirst } from "../utils/listOrdering";
+import { sortAlphabetically, sortSelectedFirst } from "../utils/listOrdering";
 import { getBannerDeliveryStatus, isAdUnitRunning } from "../utils/deliveryEligibility";
 import { buildCmsScriptTag } from "../utils/cmsScript";
 import "../styles/Inventory.css";
@@ -20,35 +25,120 @@ const isAdUnitLinkedToChannel = (adUnit, channelId) =>
 
 const formatMetric = (value) => new Intl.NumberFormat("en-US").format(Number(value) || 0);
 
-function Inventory({ searchQuery = "" }) {
+const emptyChannelDetails = {
+  linkedCount: 0,
+  runningCount: 0,
+  linkedAdUnits: [],
+  runningAdUnits: [],
+};
+
+function ChannelMetrics({ stats }) {
+  return (
+    <span className="inventory-inline-metrics">
+      <span title="Lifetime impressions delivered on this channel">
+        Impressions: {formatMetric(stats?.impressions)}
+      </span>
+      <span>Clicks: {formatMetric(stats?.clicks)}</span>
+      <span>CTR: {Number(stats?.ctr || 0).toFixed(2)}%</span>
+    </span>
+  );
+}
+
+function ChannelBannerPicker({ banners, selectedIds, onToggle, disabled = false, showEmptyHint = false }) {
+  const selection = new Set(selectedIds);
+  const orderedBanners = useMemo(() => {
+    const remaining = new Map(banners.map((banner) => [String(banner._id), banner]));
+    const selected = [];
+    for (const id of selectedIds) {
+      const banner = remaining.get(id);
+      if (banner) {
+        selected.push(banner);
+        remaining.delete(id);
+      }
+    }
+    return [...selected, ...remaining.values()];
+  }, [banners, selectedIds]);
+
+  return (
+    <div className="inventory-form-adunits">
+      <div className="inventory-form-adunits-header">
+        <div className="inventory-form-adunits-label">Banner Ads</div>
+        <span>{selection.size} selected</span>
+      </div>
+      {showEmptyHint && selection.size === 0 && (
+        <p className="inventory-form-note">This channel can show ads once banners are linked.</p>
+      )}
+      {banners.length === 0 ? (
+        <p className="no-data">No banner ads available.</p>
+      ) : (
+        <div className="selectable-checkbox-list inventory-adunit-list">
+          {orderedBanners.map((banner) => {
+            const bannerId = String(banner._id);
+            const checked = selection.has(bannerId);
+            return (
+              <label key={bannerId} className={`selectable-checkbox-item ${checked ? "selected" : ""}`}>
+                <span className="inventory-banner-thumbnail" aria-hidden="true">
+                  <BannerPreview adUnit={banner} className="inventory-banner-thumbnail-image" deferUntilVisible />
+                </span>
+                <span className="inventory-adunit-choice-text">
+                  <span className="inventory-adunit-choice-name">{banner.name}</span>
+                  <span className="inventory-adunit-choice-meta">CRM Ad ID {banner.crmAdId || "Pending"}</span>
+                  <span className="inventory-adunit-choice-meta">{getBannerDeliveryStatus(banner)}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={(event) => onToggle(bannerId, event.target.checked)}
+                />
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function updateChannelBannerSelection(fields, id, checked) {
+  const otherIds = fields.adUnitIds.filter((selectedId) => selectedId !== id);
+  return { ...fields, adUnitIds: checked ? [id, ...otherIds] : otherIds };
+}
+
+function Inventory({
+  searchQuery = "",
+  standalone = false,
+  createOnly = false,
+  channelOpenRequest,
+  onChannelOpenHandled,
+  onCloseSearchChannel,
+  onOpenCreate,
+  onReturnToList,
+  onCreated,
+  onStatusChange,
+  onBeforeLeave,
+}) {
   const { currentAccount, user, accounts } = useAuth();
+  const channelFormId = useId();
   const [inventories, setInventories] = useState([]);
   const [adUnits, setAdUnits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
+  const [formError, setFormError] = useState(null);
   const { notifyError: setError, notifySuccess: setSuccessMessage } = useToast();
   const confirmAction = useConfirm();
   const [runningAdsOnly, setRunningAdsOnly] = useState(false);
   const [sortMode, setSortMode] = useState("name");
-  const [isCmsSetupExpanded, setIsCmsSetupExpanded] = useState(false);
-  const [isCreateCardExpanded, setIsCreateCardExpanded] = useState(false);
-  const [isAdChannelsExpanded, setIsAdChannelsExpanded] = useState(true);
+  const [isCmsSetupOpen, setIsCmsSetupOpen] = useState(false);
   const [selectedInventoryFilterIds, setSelectedInventoryFilterIds] = useState(
     [],
   );
-  const [isInventoryFilterOpen, setIsInventoryFilterOpen] = useState(false);
+  const [showChannelPicker, setShowChannelPicker] = useState(standalone);
   const [expandedSnippets, setExpandedSnippets] = useState({});
-  const [expandedInventoryIds, setExpandedInventoryIds] = useState(
-    () => new Set(),
-  );
+  const [selectedChannelId, setSelectedChannelId] = useState(null);
   const [inventorySummaryViewById, setInventorySummaryViewById] = useState({});
-  const [form, setForm] = useState({
-    name: "",
-    key: "",
-    description: "",
-    adUnitIds: [],
-  });
+  const [form, setForm] = useState(emptyChannelForm);
   const [editingId, setEditingId] = useState(null);
   const [editingInventory, setEditingInventory] = useState(null);
   const [editBaseline, setEditBaseline] = useState({ adUnitIds: [] });
@@ -65,10 +155,41 @@ function Inventory({ searchQuery = "" }) {
     process.env.REACT_APP_DELIVERY_URL,
   );
   const editSessionRef = useRef(0);
-  const inventoryFilterRef = useRef(null);
   const loadRequestIdRef = useRef(0);
   const loadAbortControllerRef = useRef(null);
   const loadedAccountRef = useRef(null);
+  const createPageAccount = useRef(null);
+  const formErrorRef = useRef(null);
+  const channelSearchOrigin = useRef(null);
+
+  const editDirty = Boolean(editingId && editingInventory && (
+    editForm.name.trim() !== (editingInventory.name || "").trim() ||
+    slugifyChannelKey(editForm.key) !== (editingInventory.key || "") ||
+    editForm.description.trim() !== (editingInventory.description || "").trim() ||
+    editForm.isActive !== (editingInventory.isActive !== false) ||
+    !sameBannerSelection(editForm.adUnitIds, editBaseline.adUnitIds)
+  ));
+  const dirty = createOnly
+    ? Boolean(form.name.trim() || form.key.trim() || form.description.trim() || form.adUnitIds.length)
+    : editDirty;
+  const saving = Boolean(pendingAction);
+  const leaveMessage = createOnly
+    ? "This channel hasn’t been created. Your entries will be cleared."
+    : `Your unsaved changes to ${editingInventory?.name || "this channel"} will be lost.`;
+
+  useLayoutEffect(() => {
+    onStatusChange?.({ dirty, saving, leaveMessage });
+  }, [dirty, saving, leaveMessage, onStatusChange]);
+
+  useLayoutEffect(() => () => onStatusChange?.({ dirty: false, saving: false }), [onStatusChange]);
+
+  useEffect(() => {
+    if (!formError) return;
+    const target = formError.field
+      ? document.getElementById(`${channelFormId}-${formError.field}`)
+      : formErrorRef.current;
+    target?.focus();
+  }, [channelFormId, formError]);
 
   const isRunningAdUnit = useCallback((adUnit) => isAdUnitRunning(adUnit), []);
 
@@ -119,7 +240,7 @@ function Inventory({ searchQuery = "" }) {
     } catch (err) {
       if (loadRequestIdRef.current !== requestId) return;
       if (err?.code === "ERR_CANCELED") return;
-      setError("Failed to load ad channel data");
+      setError("Failed to load channels");
       setLoading(false);
       setRefreshing(false);
     }
@@ -132,14 +253,27 @@ function Inventory({ searchQuery = "" }) {
   }, [loadData]);
 
   useEffect(() => {
+    createPageAccount.current = createOnly ? currentAccount?.id : null;
+    setIsCmsSetupOpen(false);
+    setSelectedChannelId(null);
+    channelSearchOrigin.current = null;
+    setFormError(null);
+    if (!createOnly) setForm(emptyChannelForm);
+    if (createOnly) {
+      editSessionRef.current += 1;
+      setEditingId(null);
+      setEditingInventory(null);
+    }
+    return () => { createPageAccount.current = null; };
+  }, [createOnly, currentAccount?.id]);
+
+  useEffect(() => {
     setLoading(true);
     setError(null);
     setInventories([]);
     setAdUnits([]);
     setSelectedInventoryFilterIds([]);
-    setIsInventoryFilterOpen(false);
     setExpandedSnippets({});
-    setExpandedInventoryIds(new Set());
     setInventorySummaryViewById({});
     editSessionRef.current += 1;
     setEditingId(null);
@@ -152,28 +286,8 @@ function Inventory({ searchQuery = "" }) {
       isActive: true,
       adUnitIds: [],
     });
-    setForm({
-      name: "",
-      key: "",
-      description: "",
-      adUnitIds: [],
-    });
-    setIsCreateCardExpanded(false);
+    setForm(emptyChannelForm);
   }, [currentAccount?.id, setError]);
-
-  useEffect(() => {
-    if (!isInventoryFilterOpen) return undefined;
-
-    const handleOutsideClick = (event) => {
-      if (inventoryFilterRef.current?.contains(event.target)) return;
-      setIsInventoryFilterOpen(false);
-    };
-
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-    };
-  }, [isInventoryFilterOpen]);
 
   const inventoryDetailsById = useMemo(() => {
     const detailsMap = new Map();
@@ -195,22 +309,14 @@ function Inventory({ searchQuery = "" }) {
     return detailsMap;
   }, [inventories, adUnits, isRunningAdUnit]);
 
-  const sortedAdUnits = useMemo(
-    () =>
-      [...adUnits].sort((a, b) =>
-        String(a?.name || "").localeCompare(String(b?.name || ""), undefined, {
-          sensitivity: "base",
-        }),
-      ),
-    [adUnits],
-  );
+  const sortedAdUnits = useMemo(() => sortAlphabetically(adUnits), [adUnits]);
 
   const inventoryFilterOptions = useMemo(
     () =>
       [...inventories]
         .map((inventory) => ({
           id: String(inventory?._id || ""),
-          name: String(inventory?.name || "Untitled Ad Channel"),
+          name: String(inventory?.name || "Untitled Channel"),
         }))
         .sort((a, b) =>
           a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
@@ -314,7 +420,7 @@ function Inventory({ searchQuery = "" }) {
       selectedOptions.length === 0 ||
       selectedOptions.length === inventoryFilterOptions.length
     ) {
-      return "All Ad Channels";
+      return "All Channels";
     }
     if (selectedOptions.length === 1) {
       return selectedOptions[0].name;
@@ -334,19 +440,6 @@ function Inventory({ searchQuery = "" }) {
       ...prev,
       [inventoryId]: !prev[inventoryId],
     }));
-  };
-
-  const toggleInventoryExpanded = (inventoryId) => {
-    const normalizedId = String(inventoryId || "");
-    setExpandedInventoryIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(normalizedId)) {
-        next.delete(normalizedId);
-      } else {
-        next.add(normalizedId);
-      }
-      return next;
-    });
   };
 
   const getSummaryView = (inventoryId) =>
@@ -396,14 +489,6 @@ function Inventory({ searchQuery = "" }) {
     }
   };
 
-  const slugifyKey = (value) => {
-    return value
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
-  };
-
   const generateCopyName = (baseName, existingNames) => {
     const clean = baseName.trim();
     const match = clean.match(/^(.*?)(?:\s+(\d+))$/);
@@ -431,7 +516,7 @@ function Inventory({ searchQuery = "" }) {
   };
 
   const generateCopyKey = (baseKey, existingKeys) => {
-    const clean = slugifyKey(baseKey);
+    const clean = slugifyChannelKey(baseKey);
     const match = clean.match(/^(.*?)-(\d+)$/);
     let base = clean;
     let num = null;
@@ -459,6 +544,9 @@ function Inventory({ searchQuery = "" }) {
   const handleCreate = async (e) => {
     e.preventDefault();
     if (pendingAction) return;
+    const validation = validateChannelForm(form, inventories);
+    setFormError(validation);
+    if (validation) return;
     setError(null);
     setPendingAction({ type: "create", id: "new" });
 
@@ -470,16 +558,14 @@ function Inventory({ searchQuery = "" }) {
         adUnitIds: form.adUnitIds,
       });
 
-      setForm({
-        name: "",
-        key: "",
-        description: "",
-        adUnitIds: [],
-      });
-      setSuccessMessage("Ad Channel created");
+      setForm(emptyChannelForm);
+      setSuccessMessage("Channel created");
       await loadData({ silent: true });
+      if (createOnly && createPageAccount.current === currentAccount?.id) {
+        (onCreated || onReturnToList)?.();
+      }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to create ad channel"));
+      setFormError(channelFormFailure(err, "create", form.name.trim()));
     } finally {
       setPendingAction(null);
     }
@@ -487,8 +573,11 @@ function Inventory({ searchQuery = "" }) {
 
   const startEdit = (inventory) => {
     if (pendingAction) return;
+    setFormError(null);
     editSessionRef.current += 1;
-    const linkedIds = adUnits.filter((unit) => isAdUnitLinkedToChannel(unit, inventory._id)).map((unit) => String(unit._id));
+    const linkedIds = sortedAdUnits
+      .filter((unit) => isAdUnitLinkedToChannel(unit, inventory._id))
+      .map((unit) => String(unit._id));
     setEditBaseline({ updatedAt: inventory.updatedAt, adUnitIds: linkedIds });
     setEditingId(inventory._id);
     setEditingInventory(inventory);
@@ -497,16 +586,15 @@ function Inventory({ searchQuery = "" }) {
       key: inventory.key || "",
       description: inventory.description || "",
       isActive: inventory.isActive !== false,
-      adUnitIds: adUnits
-        .filter((adUnit) => isAdUnitLinkedToChannel(adUnit, inventory._id))
-        .map((adUnit) => String(adUnit._id)),
+      adUnitIds: linkedIds,
     });
   };
 
-  const cancelEdit = () => {
+  const cancelEdit = useCallback(() => {
     editSessionRef.current += 1;
     setEditingId(null);
     setEditingInventory(null);
+    setFormError(null);
     setEditForm({
       name: "",
       key: "",
@@ -514,19 +602,73 @@ function Inventory({ searchQuery = "" }) {
       isActive: true,
       adUnitIds: [],
     });
+  }, []);
+
+  useEffect(() => {
+    if (!channelOpenRequest || createOnly) return;
+    const { id } = channelOpenRequest;
+    if (runningAdsOnly && !inventories.some((channel) => String(channel._id) === id)) {
+      setRunningAdsOnly(false);
+    }
+    cancelEdit();
+    setIsCmsSetupOpen(false);
+    setShowChannelPicker(false);
+    channelSearchOrigin.current = channelOpenRequest;
+    setSelectedChannelId(id);
+    onChannelOpenHandled?.();
+  }, [cancelEdit, channelOpenRequest, createOnly, inventories, onChannelOpenHandled, runningAdsOnly]);
+
+  const confirmLeave = () => {
+    if (saving) return false;
+    if (!dirty) return true;
+    return onBeforeLeave ? onBeforeLeave() : confirmAction({
+      title: "Leave without saving?",
+      message: leaveMessage,
+      cancelLabel: "Keep editing",
+      confirmLabel: "Close",
+      compactActions: true,
+    });
+  };
+
+  const cancelEditing = async () => {
+    if (await confirmLeave()) cancelEdit();
+  };
+
+  const closeChannelDetails = async () => {
+    if (!await confirmLeave()) return;
+    const origin = channelSearchOrigin.current;
+    channelSearchOrigin.current = null;
+    cancelEdit();
+    setSelectedChannelId(null);
+    if (origin?.id === selectedChannelId) onCloseSearchChannel?.(origin);
+  };
+
+  const openListedChannel = (id) => {
+    channelSearchOrigin.current = null;
+    setSelectedChannelId(String(id));
   };
 
   const handleUpdate = async (e) => {
     e.preventDefault();
     if (pendingAction) return;
+    const validation = validateChannelForm(editForm, inventories, editingId);
+    setFormError(validation);
+    if (validation) return;
     setError(null);
     const targetId = editingId;
     const editSession = editSessionRef.current;
-    setPendingAction({ type: "update", id: targetId });
+    const { adUnitIds, ...metadata } = editForm;
+    const removedBannerIds = editBaseline.adUnitIds.filter((id) => !adUnitIds.includes(id));
+    const review = channelSaveConfirmation(editingInventory, editForm, removedBannerIds,
+      (id) => editingInventory.isActive !== false && adUnits.some((unit) => String(unit._id) === id && isRunningAdUnit(unit)));
 
     try {
-      const changed = JSON.stringify([...editForm.adUnitIds].sort()) !== JSON.stringify([...editBaseline.adUnitIds].sort());
-      const { adUnitIds, ...metadata } = editForm;
+      if (review) {
+        setPendingAction({ type: "reviewUpdate", id: targetId });
+        if (!await confirmAction(review) || editSession !== editSessionRef.current) return;
+      }
+      setPendingAction({ type: "update", id: targetId });
+      const changed = !sameBannerSelection(adUnitIds, editBaseline.adUnitIds);
       const response = await inventoryAPI.update(targetId, {
         ...metadata, _expectedUpdatedAt: editBaseline.updatedAt,
         ...(changed ? { adUnitIds, _expectedAdUnitIds: editBaseline.adUnitIds } : {}),
@@ -543,12 +685,12 @@ function Inventory({ searchQuery = "" }) {
         isActive: response.data.isActive !== false,
         adUnitIds: [...adUnitIds],
       });
-      setSuccessMessage("Ad Channel updated");
+      setSuccessMessage("Channel updated");
       await loadData({ silent: true });
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to update ad channel"));
+      if (editSession === editSessionRef.current) setFormError(channelFormFailure(err, "update", editForm.name));
     } finally {
-      setPendingAction((pending) => pending?.type === "update" && pending?.id === targetId ? null : pending);
+      setPendingAction((pending) => pending?.id === targetId ? null : pending);
     }
   };
 
@@ -558,33 +700,26 @@ function Inventory({ searchQuery = "" }) {
       isAdUnitLinkedToChannel(adUnit, inventory._id),
     );
     if (linkedAdUnits.length > 0) {
-      const activeAdUnitCount = linkedAdUnits.filter(
-        (adUnit) => String(adUnit?.status || "").toLowerCase() === "active",
-      ).length;
-      const activeDetail = activeAdUnitCount > 0
-        ? `${activeAdUnitCount} active Ad Unit${activeAdUnitCount === 1 ? " is" : "s are"} still linked.`
-        : `${linkedAdUnits.length} Ad Unit${linkedAdUnits.length === 1 ? " is" : "s are"} still linked.`;
-      setError(
-        `Ad Channel cannot be deleted while it has linked Ad Units. ${activeDetail} Edit the Ad Channel, uncheck all Ad Units, and save before deleting it.`,
-      );
+      const count = linkedAdUnits.length;
+      setError(`Cannot delete ${inventory.name}. Unlink ${count} banner${count === 1 ? "" : "s"} in Edit first.`);
       return;
     }
 
-    const confirmed = await confirmAction({
-      title: "Delete ad channel?",
-      message: `The ad channel "${inventory.name}" will be permanently deleted.`,
-      confirmLabel: "Delete channel",
-    });
-    if (!confirmed) return;
-    setError(null);
-
+    setPendingAction({ type: "delete", id: inventory._id });
     try {
-      setPendingAction({ type: "delete", id: inventory._id });
+      if (!await confirmAction({
+        title: `Delete ${inventory.name}?`,
+        message: "This is permanent. Existing CMS placements for this channel will stop working.",
+        confirmLabel: "Delete channel",
+        compactActions: true,
+      })) return;
+      setError(null);
       await inventoryAPI.delete(inventory._id);
-      setSuccessMessage("Ad Channel deleted");
+      setSelectedChannelId((selectedId) => selectedId === String(inventory._id) ? null : selectedId);
+      setSuccessMessage("Channel deleted");
       await loadData({ silent: true });
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to delete ad channel"));
+      setError(getApiErrorMessage(err, "Failed to delete channel"));
     } finally {
       setPendingAction(null);
     }
@@ -592,54 +727,58 @@ function Inventory({ searchQuery = "" }) {
 
   const handleDuplicate = async (inventory) => {
     if (pendingAction) return;
-    setError(null);
+    const existingNames = new Set(inventories.map((item) => item.name));
+    const existingKeys = new Set(inventories.map((item) => item.key));
+    const name = generateCopyName(inventory.name, existingNames);
+    const key = generateCopyKey(inventory.key, existingKeys);
     setPendingAction({ type: "duplicate", id: inventory._id });
 
     try {
-      const existingNames = new Set(inventories.map((item) => item.name));
-      const existingKeys = new Set(inventories.map((item) => item.key));
-      const name = generateCopyName(inventory.name, existingNames);
-      const key = generateCopyKey(inventory.key, existingKeys);
-
+      if (!await confirmAction({
+        title: `Duplicate ${inventory.name}?`,
+        message: `Creates “${name}” without linked banners.`,
+        confirmLabel: "Duplicate",
+        compactActions: true,
+      })) return;
+      setError(null);
       await inventoryAPI.create({
         name,
         key,
         description: inventory.description || "",
       });
 
-      setSuccessMessage("Ad Channel duplicated");
+      setSuccessMessage("Channel duplicated");
       await loadData({ silent: true });
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to duplicate ad channel"));
+      setError(channelFormFailure(err, "duplicate", name).message);
     } finally {
       setPendingAction(null);
     }
   };
 
-  const createAdUnitSelection = useMemo(
-    () => new Set(form.adUnitIds.map((id) => String(id))),
-    [form.adUnitIds],
+  const generalFormError = formError && !formError.field && (
+    <p className="inventory-form-error" ref={formErrorRef} role="alert" tabIndex={-1}>
+      {formError.message}
+    </p>
   );
-  const editAdUnitSelection = useMemo(
-    () => new Set(editForm.adUnitIds.map((id) => String(id))),
-    [editForm.adUnitIds],
+
+  const fieldErrorProps = (field) => ({
+    id: `${channelFormId}-${field}`,
+    "aria-labelledby": `${channelFormId}-${field}-label`,
+    "aria-invalid": formError?.field === field || undefined,
+    "aria-describedby": formError?.field === field ? `${channelFormId}-${field}-error` : undefined,
+  });
+
+  const fieldErrorMessage = (field) => formError?.field === field && (
+    <span className="inventory-field-error" id={`${channelFormId}-${field}-error`} role="alert">
+      {formError.message}
+    </span>
   );
-  const createAdUnitOptions = useMemo(
-    () =>
-      sortSelectedFirst(
-        sortedAdUnits,
-        (adUnit) => createAdUnitSelection.has(String(adUnit?._id || "")),
-      ),
-    [createAdUnitSelection, sortedAdUnits],
-  );
-  const editAdUnitOptions = useMemo(
-    () =>
-      sortSelectedFirst(
-        sortedAdUnits,
-        (adUnit) => editBaseline.adUnitIds.includes(String(adUnit?._id || "")),
-      ),
-    [editBaseline.adUnitIds, sortedAdUnits],
-  );
+
+  const changeTextField = (setFields, field, value) => {
+    setFields((current) => ({ ...current, [field]: value }));
+    if (formError?.field === field) setFormError(null);
+  };
 
   if (
     user?.role === "editor" &&
@@ -655,671 +794,523 @@ function Inventory({ searchQuery = "" }) {
     );
   }
 
-  if (loading) return <div className="loading">Loading ad channels...</div>;
+  if (loading) return <div className="loading">Loading channels...</div>;
+
+  if (standalone && showChannelPicker) {
+    const options = inventoryFilterOptions.flatMap((option) => {
+      const details = inventoryDetailsById.get(option.id);
+      return doesInventoryMatchSearch(option, details?.linkedAdUnits || [], searchQuery)
+        ? [{ ...option, linkedCount: details?.linkedCount || 0 }]
+        : [];
+    });
+
+    return (
+      <ChannelPicker
+        key={currentAccount?.id}
+        options={options}
+        selectedIds={selectedInventoryFilterIds}
+        onSelect={(ids) => {
+          setSelectedInventoryFilterIds(ids);
+          if (ids.length === 1) {
+            openListedChannel(ids[0]);
+          }
+          setShowChannelPicker(false);
+          window.scrollTo(0, 0);
+        }}
+        onCancel={() => {
+          setShowChannelPicker(false);
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
+  }
+
+  if (createOnly) {
+    return (
+      <main className="inventory-page inventory-create-page" aria-label="Create Channel Ad">
+        <header className="inventory-header">
+          <h1>Create Channel Ad</h1>
+        </header>
+        <section aria-label="Channel details">
+          <form id={channelFormId} onSubmit={handleCreate} className="inventory-form" noValidate>
+            {generalFormError}
+            <label className="inventory-field">
+              <span id={`${channelFormId}-name-label`}>Name</span>
+              <input
+                {...fieldErrorProps("name")}
+                type="text"
+                placeholder="e.g., Homepage Banner"
+                value={form.name}
+                onChange={(e) => changeTextField(setForm, "name", e.target.value)}
+                disabled={saving}
+                required
+              />
+              {fieldErrorMessage("name")}
+            </label>
+            <label className="inventory-field">
+              <span id={`${channelFormId}-key-label`}>Key <small>Optional</small></span>
+              <input
+                {...fieldErrorProps("key")}
+                type="text"
+                placeholder="e.g., homepage-banner"
+                value={form.key}
+                onChange={(e) => changeTextField(setForm, "key", e.target.value)}
+                disabled={saving}
+              />
+              {fieldErrorMessage("key")}
+            </label>
+            <label className="inventory-field inventory-description-field">
+              <span>Description <small>Optional</small></span>
+              <input
+                type="text"
+                placeholder="Where this channel is used"
+                value={form.description}
+                onChange={(e) => changeTextField(setForm, "description", e.target.value)}
+                disabled={saving}
+              />
+            </label>
+            <ChannelBannerPicker
+              banners={sortedAdUnits}
+              selectedIds={form.adUnitIds}
+              disabled={saving}
+              showEmptyHint
+              onToggle={(id, checked) => setForm((prev) => updateChannelBannerSelection(prev, id, checked))}
+            />
+          </form>
+        </section>
+        <footer className="form-actions" data-app-fixed-footer>
+          <button
+            type="button"
+            className="btn btn-secondary inventory-back-button"
+            onClick={onReturnToList}
+            disabled={saving}
+          >
+            <UiIcon name="arrow-left" size={20} />
+            Back to Channel Management
+          </button>
+          <button
+            type="submit"
+            form={channelFormId}
+            className="btn btn-primary"
+            disabled={saving}
+          >
+            {saving ? "Creating…" : "Save"}
+          </button>
+        </footer>
+      </main>
+    );
+  }
+
+  const selectedChannel = inventories.find((inventory) => String(inventory._id) === selectedChannelId);
+  const activeChannel = editingInventory || selectedChannel;
+  const details = inventoryDetailsById.get(String(activeChannel?._id)) || emptyChannelDetails;
+  const summaryView = getSummaryView(activeChannel?._id);
+  const currentBanners = filterBannersForInventorySearch(
+    summaryView === "running" ? details.runningAdUnits : details.linkedAdUnits,
+    searchQuery,
+    activeChannel?.name,
+  );
+  const isSnippetExpanded = Boolean(expandedSnippets[activeChannel?._id]);
+  const channelTag = activeChannel &&
+    `<div data-inventory="${activeChannel.key}" data-inventory-id="${activeChannel._id}" data-width="100%"></div>`;
+
+  const channelFilters = [
+    {
+      key: "running-ads",
+      label: "Running Ads",
+      value: runningAdsOnly ? "yes" : "no",
+      onChange: (value) => setRunningAdsOnly(value === "yes"),
+      options: [
+        { _id: "no", name: "All Channels" },
+        { _id: "yes", name: "Show only running ads" },
+      ],
+    },
+    {
+      key: "channel-sort",
+      label: "Sort By",
+      value: sortMode,
+      onChange: setSortMode,
+      options: [
+        { _id: "name", name: "Channel Name" },
+        { _id: "mostActiveAdUnits", name: "Most Active Banner Ads" },
+      ],
+    },
+    {
+      key: "channel-selection",
+      label: "Filter Channels",
+      disabled: standalone && Boolean(pendingAction),
+      onOpen: standalone ? () => {
+        setShowChannelPicker(true);
+        window.scrollTo(0, 0);
+      } : undefined,
+      renderControl: (firstControlRef) => (
+        <>
+          <div className="inventory-filter-actions">
+            <button
+              type="button"
+              ref={firstControlRef}
+              className="btn btn-secondary btn-sm"
+              onClick={selectAllInventoryFilters}
+            >
+              Select All
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={clearInventoryFilters}
+            >
+              Clear
+            </button>
+          </div>
+          <p className="inventory-filter-summary" role="status">{selectedInventoryFilterSummary}</p>
+          {orderedInventoryFilterOptions.length === 0 ? (
+            <p className="no-data">No channels available.</p>
+          ) : (
+            <div className="inventory-filter-options" role="group" aria-label="Channels">
+              {orderedInventoryFilterOptions.map(({ id, name }) => (
+                <label key={id} className="inventory-filter-option">
+                  <input
+                    type="checkbox"
+                    checked={selectedInventoryFilterSet.has(id)}
+                    onChange={() => toggleInventoryFilterSelection(id)}
+                  />
+                  <span>{name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </>
+      ),
+    },
+  ];
 
   return (
-    <div className="inventory-page">
+    <div className="inventory-page inventory-with-filters">
       <header className="inventory-header">
         <div className="inventory-header-copy">
-          <h1>Ad Channels</h1>
-          <p>Create and manage ad placement channels.</p>
-        </div>
-        <div className="inventory-header-actions">
+          <h1>Channel Management</h1>
           <span
             className={`background-refresh-status${refreshing ? " is-visible" : ""}`}
             role="status"
             aria-live="polite"
           >
-            Refreshing…
+            {refreshing ? "Refreshing…" : ""}
           </span>
-          <AccountSelector filterClassName="inventory-account-filter" />
+        </div>
+        <div className="inventory-header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary inventory-cms-button"
+            aria-haspopup="dialog"
+            onClick={() => setIsCmsSetupOpen(true)}
+          >
+            CMS Setup
+          </button>
+          {onOpenCreate && (
+            <button type="button" className="btn btn-primary inventory-create-button" onClick={onOpenCreate}>
+              Create Channel Ad
+            </button>
+          )}
         </div>
       </header>
 
-      <div className="inventory-setup-actions">
-        <div className={`ad-unit-cms ${isCmsSetupExpanded ? "is-expanded" : ""}`}>
+      <Modal
+        isOpen={isCmsSetupOpen}
+        title="CMS Setup"
+        fullScreen={false}
+        contentClassName="editor-panel-modal cms-setup-modal"
+        onClose={() => setIsCmsSetupOpen(false)}
+      >
+        <div className="ad-unit-cms-description">
+          Add this script inside the {`<Head>`} element of your website or
+          CMS template.
+        </div>
+        {cmsScriptTag ? (
+          <code className="ad-unit-cms-code">{cmsScriptTag}</code>
+        ) : (
+          <p role="alert">The public delivery URL is not configured correctly. Configure REACT_APP_API_URL or REACT_APP_DELIVERY_URL before copying the CMS tag.</p>
+        )}
+        <div className="ad-unit-cms-actions">
           <button
             type="button"
-            className="ad-unit-cms-toggle"
-            aria-expanded={isCmsSetupExpanded}
-            onClick={() => setIsCmsSetupExpanded((prev) => !prev)}
+            className="btn btn-secondary btn-sm"
+            disabled={!cmsScriptTag}
+            onClick={async () => {
+              await copyToClipboard(`${cmsScriptTag}\n`);
+            }}
           >
-            <span className="ad-unit-cms-label">CMS Setup</span>
-            <span className="ad-unit-cms-toggle-icon" aria-hidden="true">
-              {isCmsSetupExpanded ? "▾" : "▸"}
-            </span>
+            Copy CMS Tag
           </button>
-          {isCmsSetupExpanded && (
-            <div className="ad-unit-cms-body">
-              <div className="ad-unit-cms-description">
-                Add this script inside the {`<Head>`} element of your website or
-                CMS template.
-              </div>
-              {cmsScriptTag ? (
-                <code className="ad-unit-cms-code">{cmsScriptTag}</code>
-              ) : (
-                <p role="alert">The public delivery URL is not configured correctly. Configure REACT_APP_API_URL or REACT_APP_DELIVERY_URL before copying the CMS tag.</p>
-              )}
-              <div className="ad-unit-cms-actions">
+        </div>
+      </Modal>
+
+      <section className="inventory-list-card" aria-label="Available channels">
+        <div className="inventory-list">
+          {sortedInventories.length === 0 && (
+            <p className="no-data">
+              {hasInventorySelectionFilter
+                ? "No channels match the selected filters."
+                : String(searchQuery || "").trim()
+                  ? "No channels found for this search."
+                : runningAdsOnly
+                  ? "No channels with running ads found."
+                  : "No channels found for this account."}
+            </p>
+          )}
+          {sortedInventories.map((inventory) => {
+            const channelDetails = inventoryDetailsById.get(String(inventory._id)) || emptyChannelDetails;
+            return (
+              <article key={inventory._id} className="inventory-channel-card">
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={!cmsScriptTag}
-                  onClick={async () => {
-                    await copyToClipboard(`${cmsScriptTag}\n`);
-                  }}
+                  className="inventory-channel-open"
+                  aria-haspopup="dialog"
+                  onClick={() => openListedChannel(inventory._id)}
                 >
-                  Copy CMS Tag
+                  <span className="ad-unit-cms-label inventory-channel-card-heading">
+                    <span className="inventory-name">{inventory.name}</span>
+                    <ChannelMetrics stats={inventory.deliveryStats} />
+                  </span>
+                  <span className="inventory-collapsed-summary">
+                    <span>Linked Banner Ads: {channelDetails.linkedCount}</span>
+                    <span>Running Banner Ads: {channelDetails.runningCount}</span>
+                  </span>
                 </button>
-              </div>
-            </div>
-          )}
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm inventory-channel-duplicate"
+                  aria-label={`Duplicate ${inventory.name}`}
+                  disabled={Boolean(pendingAction)}
+                  onClick={() => handleDuplicate(inventory)}
+                >
+                  Duplicate
+                </button>
+              </article>
+            );
+          })}
         </div>
-        <div
-          className={`inventory-card create-ad-channel-card ${isCreateCardExpanded ? "is-expanded" : "is-collapsed"}`}
+      </section>
+
+      <ReportingFilters
+        key={currentAccount?.id}
+        fields={channelFilters}
+        groupLabel="Channel filters"
+        singleRow
+      />
+
+      {activeChannel && (
+        <Modal
+          key={editingId ? "edit-channel" : "channel-details"}
+          isOpen
+          title={editingId ? "Edit Channel" : activeChannel.name}
+          fullScreen={false}
+          contentClassName="editor-panel-modal inventory-channel-modal"
+          onClose={closeChannelDetails}
+          headerActions={!editingId && <ChannelMetrics stats={activeChannel.deliveryStats} />}
+          footerActions={editingId ? (
+            <>
+              <button
+                type="submit"
+                form={channelFormId}
+                className="btn btn-primary btn-sm"
+                disabled={Boolean(pendingAction)}
+              >
+                {pendingAction?.type === "update" &&
+                pendingAction?.id === activeChannel._id
+                  ? "Saving…"
+                  : "Save Changes"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={cancelEditing}
+                disabled={Boolean(pendingAction)}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={Boolean(pendingAction)}
+                onClick={() => startEdit(activeChannel)}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={Boolean(pendingAction)}
+                onClick={() => handleDelete(activeChannel)}
+              >
+                Delete
+              </button>
+            </>
+          )}
         >
-          <button
-            type="button"
-            className="ad-unit-cms-toggle create-ad-channel-toggle"
-            aria-expanded={isCreateCardExpanded}
-            onClick={() => setIsCreateCardExpanded((prev) => !prev)}
-          >
-            <h3>Create Ad Channel</h3>
-            <span className="ad-unit-cms-toggle-icon" aria-hidden="true">
-              {isCreateCardExpanded ? "▾" : "▸"}
-            </span>
-          </button>
-          {isCreateCardExpanded && (
-            <div className="create-ad-channel-body">
-              <form onSubmit={handleCreate} className="inventory-form">
-                <label className="inventory-field">
-                  <span>Name</span>
+          {editingId ? (
+            <form
+              id={channelFormId}
+              onSubmit={handleUpdate}
+              className="inventory-edit-form"
+              noValidate
+            >
+              <fieldset disabled={Boolean(pendingAction)} style={{ display: "contents" }}>
+                {generalFormError}
+                <label className="inventory-field inventory-edit-compact-field">
+                  <span id={`${channelFormId}-name-label`}>Name</span>
                   <input
+                    {...fieldErrorProps("name")}
                     type="text"
-                    placeholder="e.g., Homepage Banner"
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    value={editForm.name}
+                    onChange={(e) => changeTextField(setEditForm, "name", e.target.value)}
                     required
                   />
+                  {fieldErrorMessage("name")}
                 </label>
-                <label className="inventory-field">
-                  <span>Key <small>Optional</small></span>
+                <label className="inventory-field inventory-edit-compact-field">
+                  <span id={`${channelFormId}-key-label`}>Key</span>
                   <input
+                    {...fieldErrorProps("key")}
                     type="text"
-                    placeholder="e.g., homepage-banner"
-                    value={form.key}
-                    onChange={(e) => setForm({ ...form, key: e.target.value })}
+                    value={editForm.key}
+                    onChange={(e) => changeTextField(setEditForm, "key", e.target.value)}
                   />
+                  {fieldErrorMessage("key")}
                 </label>
-                <label className="inventory-field">
-                  <span>Description <small>Optional</small></span>
+                <label className="inventory-toggle">
+                  <input
+                    type="checkbox"
+                    checked={editForm.isActive}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        isActive: e.target.checked,
+                      })
+                    }
+                  />
+                  Active
+                </label>
+                <label className="inventory-field inventory-edit-description-field">
+                  <span>Description</span>
                   <input
                     type="text"
-                    placeholder="Describe where this channel is used"
-                    value={form.description}
+                    value={editForm.description}
                     onChange={(e) =>
-                      setForm({ ...form, description: e.target.value })
+                      setEditForm({
+                        ...editForm,
+                        description: e.target.value,
+                      })
                     }
                   />
                 </label>
-                <div className="inventory-form-adunits">
-                  <div className="inventory-form-adunits-header">
-                    <div className="inventory-form-adunits-label">Ad Units</div>
-                    <span>{form.adUnitIds.length} selected</span>
-                  </div>
-                  {sortedAdUnits.length === 0 ? (
-                    <p className="no-data">No ad units available.</p>
-                  ) : (
-                    <div className="selectable-checkbox-list inventory-adunit-list">
-                      {createAdUnitOptions.map((adUnit) => {
-                        const adUnitId = String(adUnit._id);
-                        const checked = createAdUnitSelection.has(adUnitId);
-                        return (
-                          <label
-                            key={adUnitId}
-                            className={`selectable-checkbox-item ${checked ? "selected" : ""}`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => {
-                                setForm((prev) => {
-                                  const set = new Set(
-                                    prev.adUnitIds.map((id) => String(id)),
-                                  );
-                                  if (set.has(adUnitId)) set.delete(adUnitId);
-                                  else set.add(adUnitId);
-                                  return { ...prev, adUnitIds: [...set] };
-                                });
-                              }}
-                            />
-                            <span className="inventory-adunit-choice-text">
-                              <span className="inventory-adunit-choice-name">
-                                {adUnit.name}
-                              </span>
-                              <span className="inventory-adunit-choice-meta">
-                                CRM Ad ID {adUnit.crmAdId || "Pending"}
-                              </span>
-                              <span className="inventory-adunit-choice-meta">
-                                {getBannerDeliveryStatus(adUnit)}
-                              </span>
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
+                <ChannelBannerPicker
+                  banners={sortedAdUnits}
+                  selectedIds={editForm.adUnitIds}
+                  onToggle={(id, checked) => setEditForm((prev) => updateChannelBannerSelection(prev, id, checked))}
+                />
+              </fieldset>
+            </form>
+          ) : (
+            <div className="inventory-channel-body">
+              <div className="inventory-channel-summary">
+                <div className="inventory-channel-meta">
+                  <span className="inventory-key">Key: {activeChannel.key}</span>
+                  <span className={`inventory-status ${activeChannel.isActive ? "active" : "inactive"}`}>
+                    {activeChannel.isActive ? "Active" : "Inactive"}
+                  </span>
                 </div>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={Boolean(pendingAction)}
+                <div
+                  className="inventory-performance-summary"
+                  role="tablist"
+                  aria-label="Banner ad scope"
                 >
-                  {pendingAction?.type === "create" ? "Creating…" : "Create"}
-                </button>
-              </form>
-            </div>
-          )}
-        </div>
-      </div>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={summaryView === "linked"}
+                    className={`inventory-summary-toggle ${summaryView === "linked" ? "is-active" : ""}`}
+                    onClick={() => setSummaryView(activeChannel._id, "linked")}
+                  >
+                    Linked Banner Ads: {details.linkedCount}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={summaryView === "running"}
+                    className={`inventory-summary-toggle ${summaryView === "running" ? "is-active" : ""}`}
+                    onClick={() => setSummaryView(activeChannel._id, "running")}
+                  >
+                    Running Banner Ads: {details.runningCount}
+                  </button>
+                </div>
+              </div>
+              {activeChannel.description && (
+                <div className="inventory-desc">{activeChannel.description}</div>
+              )}
+              {currentBanners.length === 0 ? (
+                <div className="inventory-performance-empty">
+                  {summaryView === "running"
+                    ? "No running Banner Ads in this channel."
+                    : "No linked Banner Ads in this channel."}
+                </div>
+              ) : (
+                <div className="inventory-banner-list">
+                  {currentBanners.map((banner) => (
+                    <div key={banner._id} className="inventory-adunit-line">
+                      <strong>{banner.name}</strong>
+                      <span>{getBannerDeliveryStatus(banner)}</span>
+                      <span className="inventory-banner-metric">Impressions {formatMetric(banner.impressions)}</span>
+                      <span className="inventory-banner-metric">Clicks {formatMetric(banner.clicks)}</span>
+                      <span className="inventory-banner-metric">CTR {(Number(banner.ctr) || 0).toFixed(2)}%</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-      <section
-        className={`inventory-card inventory-list-card ${isAdChannelsExpanded ? "is-expanded" : "is-collapsed"}`}
-      >
-        <div className="inventory-list-card-header">
-          <button
-            type="button"
-            className="ad-unit-cms-toggle inventory-list-card-toggle"
-            aria-expanded={isAdChannelsExpanded}
-            onClick={() => setIsAdChannelsExpanded((prev) => !prev)}
-          >
-            <h3>Ad Channel List</h3>
-            <span className="ad-unit-cms-toggle-icon" aria-hidden="true">
-              {isAdChannelsExpanded ? "▾" : "▸"}
-            </span>
-          </button>
-          <div className="inventory-toolbar">
-            <div className="inventory-toolbar-group">
-              <label htmlFor="running-ads-only">Running Ads</label>
-              <select
-                id="running-ads-only"
-                value={runningAdsOnly ? "yes" : "no"}
-                onChange={(e) => setRunningAdsOnly(e.target.value === "yes")}
-              >
-                <option value="no">All Ad Channels</option>
-                <option value="yes">Show only running ads</option>
-              </select>
-            </div>
-            <div className="inventory-toolbar-group">
-              <label htmlFor="inventory-sort-mode">Sort By</label>
-              <select
-                id="inventory-sort-mode"
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value)}
-              >
-                <option value="name">Ad Channel Name</option>
-                <option value="mostActiveAdUnits">Most Active Ad Units</option>
-              </select>
-            </div>
-            <div className="inventory-toolbar-group">
-              <label htmlFor="inventory-visibility-filter">Filter Ad Channels</label>
               <div
-                ref={inventoryFilterRef}
-                className="inventory-filter-dropdown"
-                id="inventory-visibility-filter"
+                className={`inventory-snippet ${isSnippetExpanded ? "is-expanded" : ""}`}
               >
                 <button
                   type="button"
-                  className="inventory-filter-trigger"
-                  aria-expanded={isInventoryFilterOpen}
-                  aria-haspopup="true"
-                  onClick={() => setIsInventoryFilterOpen((prev) => !prev)}
+                  className="inventory-snippet-toggle"
+                  aria-expanded={isSnippetExpanded}
+                  onClick={() =>
+                    toggleSnippetExpanded(activeChannel._id)
+                  }
                 >
-                  <span>{selectedInventoryFilterSummary}</span>
-                  <span aria-hidden="true">
-                    {isInventoryFilterOpen ? "▾" : "▸"}
+                  <span className="inventory-snippet-label">
+                    CMS Tag
+                  </span>
+                  <span
+                    className="inventory-snippet-toggle-icon"
+                    aria-hidden="true"
+                  >
+                    {isSnippetExpanded ? "▾" : "▸"}
                   </span>
                 </button>
-                {isInventoryFilterOpen && (
-                  <div className="inventory-filter-menu">
-                    <div className="inventory-filter-menu-actions">
+                {isSnippetExpanded && (
+                  <div className="inventory-snippet-body">
+                    <code>{channelTag}</code>
+                    <div className="inventory-snippet-actions">
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        onClick={selectAllInventoryFilters}
+                        onClick={() => copyToClipboard(channelTag)}
                       >
-                        Select All
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={clearInventoryFilters}
-                      >
-                        Clear
+                        Copy Tag
                       </button>
                     </div>
-                    {inventoryFilterOptions.length === 0 ? (
-                      <p className="no-data">No Ad Channels available.</p>
-                    ) : (
-                      <div className="inventory-filter-options">
-                        {orderedInventoryFilterOptions.map((option) => {
-                          const checked = selectedInventoryFilterSet.has(
-                            option.id,
-                          );
-                          return (
-                            <label
-                              key={option.id}
-                              className="inventory-filter-option"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() =>
-                                  toggleInventoryFilterSelection(option.id)
-                                }
-                              />
-                              <span>{option.name}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
             </div>
-          </div>
-        </div>
+          )}
+        </Modal>
+      )}
 
-        {isAdChannelsExpanded && (
-          <>
-            <div className="inventory-list">
-              {sortedInventories.length === 0 && (
-                <p className="no-data">
-                  {hasInventorySelectionFilter
-                    ? "No Ad Channels match the selected filters."
-                    : String(searchQuery || "").trim()
-                    ? "No Ad Channels found for this search."
-                    : runningAdsOnly
-                      ? "No Ad Channels with running ads found."
-                      : "No Ad Channels found for this account."}
-                </p>
-              )}
-              {sortedInventories.map((inventory) => (
-                <div
-                  key={inventory._id}
-                  className={`inventory-item inventory-channel-card ${
-                    expandedInventoryIds.has(String(inventory._id))
-                      ? "is-expanded"
-                      : "is-collapsed"
-                  }`}
-                >
-                  {editingId === inventory._id ? (
-                    <form
-                      onSubmit={handleUpdate}
-                      className="inventory-edit-form"
-                    >
-                      <fieldset disabled={Boolean(pendingAction)} style={{ display: "contents" }}>
-                      <label className="inventory-field">
-                        <span>Name</span>
-                        <input
-                          type="text"
-                          value={editForm.name}
-                          onChange={(e) =>
-                            setEditForm({ ...editForm, name: e.target.value })
-                          }
-                          required
-                        />
-                      </label>
-                      <label className="inventory-field">
-                        <span>Key</span>
-                        <input
-                          type="text"
-                          value={editForm.key}
-                          onChange={(e) =>
-                            setEditForm({ ...editForm, key: e.target.value })
-                          }
-                        />
-                      </label>
-                      <label className="inventory-field">
-                        <span>Description</span>
-                        <input
-                          type="text"
-                          value={editForm.description}
-                          onChange={(e) =>
-                            setEditForm({
-                              ...editForm,
-                              description: e.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="inventory-toggle">
-                        <input
-                          type="checkbox"
-                          checked={editForm.isActive}
-                          onChange={(e) =>
-                            setEditForm({
-                              ...editForm,
-                              isActive: e.target.checked,
-                            })
-                          }
-                        />
-                        Active
-                      </label>
-                      <div className="inventory-form-adunits inventory-form-adunits-inline">
-                        <div className="inventory-form-adunits-header">
-                          <div className="inventory-form-adunits-label">
-                            Ad Units
-                          </div>
-                          <span>{editForm.adUnitIds.length} selected</span>
-                        </div>
-                        {sortedAdUnits.length === 0 ? (
-                          <p className="no-data">No ad units available.</p>
-                        ) : (
-                          <div className="selectable-checkbox-list inventory-adunit-list">
-                            {editAdUnitOptions.map((adUnit) => {
-                              const adUnitId = String(adUnit._id);
-                              const checked = editAdUnitSelection.has(adUnitId);
-                              return (
-                                <label
-                                  key={adUnitId}
-                                  className={`selectable-checkbox-item ${checked ? "selected" : ""}`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={() => {
-                                      setEditForm((prev) => {
-                                        const set = new Set(
-                                          prev.adUnitIds.map((id) =>
-                                            String(id),
-                                          ),
-                                        );
-                                        if (set.has(adUnitId))
-                                          set.delete(adUnitId);
-                                        else set.add(adUnitId);
-                                        return { ...prev, adUnitIds: [...set] };
-                                      });
-                                    }}
-                                  />
-                                  <span className="inventory-adunit-choice-text">
-                                    <span className="inventory-adunit-choice-name">
-                                      {adUnit.name}
-                                    </span>
-                                    <span className="inventory-adunit-choice-meta">
-                                      CRM Ad ID {adUnit.crmAdId || "Pending"}
-                                    </span>
-                                    <span className="inventory-adunit-choice-meta">
-                                      {getBannerDeliveryStatus(adUnit)}
-                                    </span>
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                      <div className="inventory-edit-actions">
-                        <button
-                          type="submit"
-                          className="btn btn-primary btn-sm"
-                          disabled={Boolean(pendingAction)}
-                        >
-                          {pendingAction?.type === "update" &&
-                          pendingAction?.id === inventory._id
-                            ? "Saving…"
-                            : "Save Changes"}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={cancelEdit}
-                          disabled={Boolean(pendingAction)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                      </fieldset>
-                    </form>
-                  ) : (
-                    <>
-                      {(() => {
-                        const details = inventoryDetailsById.get(
-                          String(inventory._id),
-                        ) || {
-                          linkedCount: 0,
-                          runningCount: 0,
-                          linkedAdUnits: [],
-                          runningAdUnits: [],
-                        };
-                        const summaryView = getSummaryView(inventory._id);
-                        const unfilteredBanners =
-                          summaryView === "running"
-                            ? details.runningAdUnits
-                            : details.linkedAdUnits;
-                        const currentBanners =
-                          filterBannersForInventorySearch(
-                            unfilteredBanners,
-                            searchQuery,
-                            inventory.name,
-                          );
-                        const isSnippetExpanded = Boolean(
-                          expandedSnippets[inventory._id],
-                        );
-                        const isExpanded = expandedInventoryIds.has(
-                          String(inventory._id),
-                        );
-
-                        return (
-                          <>
-                            <button
-                              type="button"
-                              className="ad-unit-cms-toggle inventory-channel-toggle"
-                              aria-expanded={isExpanded}
-                              onClick={() =>
-                                toggleInventoryExpanded(inventory._id)
-                              }
-                            >
-                              <span className="ad-unit-cms-label inventory-channel-toggle-label">
-                                <span className="inventory-name">
-                                  {inventory.name}
-                                </span>
-                                <span className="inventory-inline-metrics">
-                                  <span title="Lifetime impressions delivered on this Ad Channel">
-                                    Channel Impressions:{" "}
-                                    {new Intl.NumberFormat("en-US").format(
-                                      inventory.deliveryStats?.impressions || 0,
-                                    )}
-                                  </span>
-                                  <span>
-                                    Channel Clicks:{" "}
-                                    {new Intl.NumberFormat("en-US").format(
-                                      inventory.deliveryStats?.clicks || 0,
-                                    )}
-                                  </span>
-                                  <span>
-                                    CTR:{" "}
-                                    {Number(inventory.deliveryStats?.ctr || 0).toFixed(2)}
-                                    %
-                                  </span>
-                                </span>
-                              </span>
-                              <span
-                                className="ad-unit-cms-toggle-icon"
-                                aria-hidden="true"
-                              >
-                                {isExpanded ? "▾" : "▸"}
-                              </span>
-                            </button>
-                            {!isExpanded && (
-                              <div className="inventory-collapsed-summary">
-                                <span>
-                                  Linked Ad Units: {details.linkedCount}
-                                </span>
-                                <span>
-                                  Running Ad Units: {details.runningCount}
-                                </span>
-                              </div>
-                            )}
-                            {isExpanded && (
-                              <div className="inventory-channel-body">
-                                <div className="inventory-actions">
-                                  <button
-                                    className="btn btn-secondary btn-sm"
-                                    disabled={Boolean(pendingAction)}
-                                    onClick={() => handleDuplicate(inventory)}
-                                  >
-                                    Duplicate
-                                  </button>
-                                  <button
-                                    className="btn btn-secondary btn-sm"
-                                    disabled={Boolean(pendingAction)}
-                                    onClick={() => startEdit(inventory)}
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    className="btn btn-danger btn-sm"
-                                    disabled={Boolean(pendingAction)}
-                                    onClick={() => handleDelete(inventory)}
-                                  >
-                                    Delete
-                                  </button>
-                                </div>
-                                <div className="inventory-main">
-                                  <div className="inventory-info">
-                                    <div className="inventory-key">
-                                      Key: {inventory.key}
-                                    </div>
-                                    {inventory.description && (
-                                      <div className="inventory-desc">
-                                        {inventory.description}
-                                      </div>
-                                    )}
-                                    <div
-                                      className={`inventory-status ${inventory.isActive ? "active" : "inactive"}`}
-                                    >
-                                      {inventory.isActive
-                                        ? "Active"
-                                        : "Inactive"}
-                                    </div>
-                                    <div className="inventory-performance">
-                                      <div
-                                        className="inventory-performance-summary"
-                                        role="tablist"
-                                        aria-label="Ad unit scope"
-                                      >
-                                        <button
-                                          type="button"
-                                          role="tab"
-                                          aria-selected={
-                                            summaryView === "linked"
-                                          }
-                                          className={`inventory-summary-toggle ${summaryView === "linked" ? "is-active" : ""}`}
-                                          onClick={() =>
-                                            setSummaryView(
-                                              inventory._id,
-                                              "linked",
-                                            )
-                                          }
-                                        >
-                                          Linked Ad Units: {details.linkedCount}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="tab"
-                                          aria-selected={
-                                            summaryView === "running"
-                                          }
-                                          className={`inventory-summary-toggle ${summaryView === "running" ? "is-active" : ""}`}
-                                          onClick={() =>
-                                            setSummaryView(
-                                              inventory._id,
-                                              "running",
-                                            )
-                                          }
-                                        >
-                                          Running Ad Units:{" "}
-                                          {details.runningCount}
-                                        </button>
-                                      </div>
-                                      {currentBanners.length === 0 ? (
-                                        <div className="inventory-performance-empty">
-                                          {summaryView === "running"
-                                            ? "No running Ad Units in this channel."
-                                            : "No linked Ad Units in this channel."}
-                                        </div>
-                                      ) : (
-                                        <div className="inventory-banner-list">
-                                          {currentBanners.map((banner) => (
-                                            <div key={banner._id} className="inventory-adunit-line">
-                                              <strong>{banner.name}</strong>
-                                              <span>{getBannerDeliveryStatus(banner)}</span>
-                                              <span>Impressions {formatMetric(banner.impressions)}</span>
-                                              <span>Clicks {formatMetric(banner.clicks)}</span>
-                                              <span>CTR {(Number(banner.ctr) || 0).toFixed(2)}%</span>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    <div
-                                      className={`inventory-snippet ${isSnippetExpanded ? "is-expanded" : ""}`}
-                                    >
-                                      <button
-                                        type="button"
-                                        className="inventory-snippet-toggle"
-                                        aria-expanded={isSnippetExpanded}
-                                        onClick={() =>
-                                          toggleSnippetExpanded(inventory._id)
-                                        }
-                                      >
-                                        <span className="inventory-snippet-label">
-                                          CMS Tag
-                                        </span>
-                                        <span
-                                          className="inventory-snippet-toggle-icon"
-                                          aria-hidden="true"
-                                        >
-                                          {isSnippetExpanded ? "▾" : "▸"}
-                                        </span>
-                                      </button>
-                                      {isSnippetExpanded && (
-                                        <div className="inventory-snippet-body">
-                                          <code>{`<div data-inventory="${inventory.key}" data-inventory-id="${inventory._id}" data-width="100%"></div>`}</code>
-                                          <div className="inventory-snippet-actions">
-                                            <button
-                                              type="button"
-                                              className="btn btn-secondary btn-sm"
-                                              onClick={async () => {
-                                                await copyToClipboard(
-                                                  `<div data-inventory="${inventory.key}" data-inventory-id="${inventory._id}" data-width="100%"></div>`,
-                                                );
-                                              }}
-                                            >
-                                              Copy Tag
-                                            </button>
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </>
-                        );
-                      })()}
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
     </div>
   );
 }

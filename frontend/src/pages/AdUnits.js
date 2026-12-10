@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import AccountSelector from "../components/AccountSelector";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AdUnitForm from "../components/AdUnitForm";
 import BannerPreview from "../components/BannerPreview";
 import Modal from "../components/Modal";
 import UiIcon from "../components/UiIcon";
 import { useAuth } from "../contexts/AuthContext";
+import { useConfirmBannerLeave, useConfirmBannerStatusChange } from "../contexts/ConfirmContext";
 import { useToast } from "../contexts/ToastContext";
 import { adUnitAPI, inventoryAPI } from "../services/api";
 import { getApiErrorMessage } from "../utils/apiError";
@@ -36,8 +36,10 @@ function nextCopyName(name, banners) {
   return candidate;
 }
 
-function AdUnitList({ searchQuery }) {
+function AdUnitList({ searchQuery, onEditStatusChange }) {
   const { notifyError, notifySuccess } = useToast();
+  const confirmBannerLeave = useConfirmBannerLeave();
+  const confirmBannerStatusChange = useConfirmBannerStatusChange();
   const [banners, setBanners] = useState([]);
   const [channels, setChannels] = useState([]);
   const [channelId, setChannelId] = useState("");
@@ -47,8 +49,13 @@ function AdUnitList({ searchQuery }) {
   const [loadError, setLoadError] = useState("");
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState(null);
+  const [formStatus, setFormStatus] = useState({ dirty: false, saving: false });
   const [action, setAction] = useState(null);
   const actionRef = useRef(null);
+  const reportFormStatus = useCallback((status) => {
+    setFormStatus(status);
+    onEditStatusChange?.(status);
+  }, [onEditStatusChange]);
 
   useEffect(() => () => actionRef.current?.abort(), []);
 
@@ -65,7 +72,7 @@ function AdUnitList({ searchQuery }) {
       setChannels((channelResponse.data || []).sort((a, b) => a.name.localeCompare(b.name)));
       setLoadError("");
     }).catch((error) => {
-      if (!controller.signal.aborted) setLoadError(getApiErrorMessage(error, "Unable to load Ad Units."));
+      if (!controller.signal.aborted) setLoadError(getApiErrorMessage(error, "Unable to load Banner Ads."));
     }).finally(() => {
       if (!controller.signal.aborted) {
         setLoading(false);
@@ -94,7 +101,7 @@ function AdUnitList({ searchQuery }) {
     try {
       await perform(controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted) notifyError(getApiErrorMessage(error, "Unable to update Ad Unit."));
+      if (!controller.signal.aborted) notifyError(getApiErrorMessage(error, "Unable to update Banner Ad."));
     } finally {
       actionRef.current = null;
       if (!controller.signal.aborted) setAction(null);
@@ -114,7 +121,7 @@ function AdUnitList({ searchQuery }) {
     setBanners((items) => editor.banner
       ? items.map((item) => item._id === data._id ? { ...item, ...data } : item)
       : [...items, data]);
-    notifySuccess(editor.banner ? "Ad Unit updated." : "Ad Unit created.");
+    notifySuccess(editor.banner ? "Banner Ad updated." : "Banner Ad created.");
     setEditor(null);
     setRevision((value) => value + 1);
   });
@@ -138,12 +145,13 @@ function AdUnitList({ searchQuery }) {
     }, { signal });
     if (signal.aborted) return;
     setBanners((items) => [...items, copy.data]);
-    notifySuccess("Ad Unit duplicated.");
+    notifySuccess("Banner Ad duplicated.");
     setRevision((value) => value + 1);
   });
 
   const toggleStatus = (banner) => runAction("status", async (signal) => {
     const status = banner.status === "active" ? "paused" : "active";
+    if (!await confirmBannerStatusChange(status) || signal.aborted) return;
     const { data } = await adUnitAPI.update(banner._id, { status, _expectedUpdatedAt: banner.updatedAt }, { signal });
     if (signal.aborted) return;
     setBanners((items) => items.map((item) => item._id === banner._id
@@ -152,27 +160,27 @@ function AdUnitList({ searchQuery }) {
     setEditor((current) => current?.banner?._id === banner._id
       ? { banner: { ...current.banner, ...data } }
       : current);
-    notifySuccess(status === "paused" ? "Ad Unit paused." : "Ad Unit activated.");
+    notifySuccess(status === "paused" ? "Banner Ad paused." : "Banner Ad activated.");
     setRevision((value) => value + 1);
   });
 
-  const closeEditor = () => {
-    if (!actionRef.current) setEditor(null);
+  const closeEditor = async () => {
+    if (!actionRef.current && await confirmBannerLeave(formStatus, Boolean(editor?.banner))) setEditor(null);
   };
 
   const editedUnit = editor?.banner;
-  const statusAction = editedUnit?.status === "active" ? "Pause Ad Unit" : "Activate Ad Unit";
+  const statusAction = editedUnit?.status === "active" ? "Pause Banner Ad" : "Activate Banner Ad";
 
   return (
     <div className="dashboard">
       <header className="dashboard-header campaigns-header-row">
         <div>
-          <h1>Ad Units</h1>
+          <h1>Banner Ads</h1>
           <p className="dashboard-header-copy">Overview of delivery, engagement, and account-level performance.</p>
         </div>
         <div className="dashboard-header-actions campaigns-header-controls">
           <button type="button" className="btn btn-primary campaigns-new-button" onClick={() => setEditor({ banner: null })} disabled={Boolean(action)}>
-            <span aria-hidden="true">+</span> New Ad Unit
+            <span aria-hidden="true">+</span> New Banner Ad
           </button>
           <div className="dashboard-filter-field campaigns-header-filter">
             <label htmlFor="ad-unit-channel-filter" className="account-list-label">Ad Channel Filter</label>
@@ -181,7 +189,6 @@ function AdUnitList({ searchQuery }) {
               {channels.map((channel) => <option key={channel._id} value={channel._id}>{channel.name}</option>)}
             </select>
           </div>
-          <AccountSelector filterClassName="campaigns-header-filter" />
           <span className={`background-refresh-status${refreshing && !loading ? " is-visible" : ""}`} role="status" aria-live="polite">
             Refreshing…
           </span>
@@ -195,11 +202,11 @@ function AdUnitList({ searchQuery }) {
                 {loadError} <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRevision((value) => value + 1)}>Retry</button>
               </div>
             )}
-            {loading ? <p className="no-data" role="status">Loading Ad Units…</p> : (
+            {loading ? <p className="no-data" role="status">Loading Banner Ads…</p> : (
               <>
                 <p className="ad-units-scroll-hint" id="ad-units-scroll-hint">Scroll the table horizontally to see more columns.</p>
-                <div className="campaign-table-wrap ad-units-scroll-region" tabIndex={0} role="region" aria-label="Ad Units table" aria-describedby="ad-units-scroll-hint">
-                  <table className="campaign-table ad-unit-management-table" aria-label="Ad Units">
+                <div className="campaign-table-wrap ad-units-scroll-region" tabIndex={0} role="region" aria-label="Banner Ads table" aria-describedby="ad-units-scroll-hint">
+                  <table className="campaign-table ad-unit-management-table" aria-label="Banner Ads">
                     <thead>
                       <tr>
                         {columns.map(([field, label]) => {
@@ -239,7 +246,7 @@ function AdUnitList({ searchQuery }) {
                               <div className="campaign-table-adunit-cell">
                                 <BannerPreview adUnit={unit} deferUntilVisible />
                                 <div className="campaign-table-adunit-copy">
-                                  <span className="campaign-table-row-label">Ad Unit</span>
+                                  <span className="campaign-table-row-label">Banner Ad</span>
                                   <button
                                     type="button"
                                     className="campaign-table-name-button campaign-table-adunit-name-button"
@@ -265,7 +272,7 @@ function AdUnitList({ searchQuery }) {
                     </tbody>
                   </table>
                 </div>
-                {visibleBanners.length === 0 && <p className="no-data">No Ad Units match the current filters.</p>}
+                {visibleBanners.length === 0 && <p className="no-data">No Banner Ads match the current filters.</p>}
               </>
             )}
           </div>
@@ -274,7 +281,7 @@ function AdUnitList({ searchQuery }) {
       {editor && (
         <Modal
           isOpen
-          title={editedUnit ? "Edit Ad Unit" : "New Ad Unit"}
+          title={editedUnit ? "Edit Banner Ad" : "New Banner Ad"}
           onClose={closeEditor}
           contentClassName="campaign-editor-modal ad-unit-editor-modal"
           fullScreen={false}
@@ -301,8 +308,8 @@ function AdUnitList({ searchQuery }) {
                 <button
                   type="button"
                   className="btn-icon btn-edit"
-                  title="Duplicate Ad Unit"
-                  aria-label="Duplicate Ad Unit"
+                  title="Duplicate Banner Ad"
+                  aria-label="Duplicate Banner Ad"
                   disabled={Boolean(action)}
                   onClick={() => duplicateBanner(editedUnit)}
                 >
@@ -311,20 +318,27 @@ function AdUnitList({ searchQuery }) {
               </div>
             </div>
           )}
-          <AdUnitForm adUnit={editedUnit} campaign={editedUnit?.campaign} submitting={Boolean(action)} onSubmit={submitBanner} onCancel={closeEditor} />
+          <AdUnitForm
+            adUnit={editedUnit}
+            campaign={editedUnit?.campaign}
+            submitting={Boolean(action)}
+            onDraftStatusChange={reportFormStatus}
+            onSubmit={submitBanner}
+            onCancel={closeEditor}
+          />
         </Modal>
       )}
     </div>
   );
 }
 
-export default function AdUnits({ searchQuery }) {
+export default function AdUnits({ searchQuery, onEditStatusChange }) {
   const { currentAccount } = useAuth();
   return currentAccount?.id
-    ? <AdUnitList key={currentAccount.id} searchQuery={searchQuery} />
+    ? <AdUnitList key={currentAccount.id} searchQuery={searchQuery} onEditStatusChange={onEditStatusChange} />
     : (
       <div className="dashboard">
-        <header className="dashboard-header campaigns-header-row"><h1>Ad Units</h1></header>
+        <header className="dashboard-header campaigns-header-row"><h1>Banner Ads</h1></header>
         <p className="no-data">No account is available.</p>
       </div>
     );

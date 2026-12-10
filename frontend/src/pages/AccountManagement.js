@@ -10,7 +10,7 @@ import '../styles/Users.css';
 import '../styles/AccountManagement.css';
 
 function AccountManagement() {
-  const { user, selectAccount } = useAuth();
+  const { user, updateAvailableAccounts } = useAuth();
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,13 +65,14 @@ function AccountManagement() {
         ? response.data.accounts
         : (Array.isArray(response.data) ? response.data : []);
       setAccounts(rows);
+      updateAvailableAccounts(rows.map((account) => ({ id: account._id, name: account.name })));
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load accounts'));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [setError]);
+  }, [setError, updateAvailableAccounts]);
 
   useEffect(() => {
     fetchAccounts();
@@ -79,21 +80,6 @@ function AccountManagement() {
 
   const showSuccess = (message) => {
     setSuccessMessage(message);
-  };
-
-  const handleSwitchAccount = async (accountId) => {
-    if (pendingAction) return;
-    setPendingAction({ type: 'switch', id: accountId });
-    try {
-      const result = await selectAccount(accountId);
-      if (result.success) {
-        showSuccess('Switched to account successfully');
-      } else if (result.error) {
-        setError(result.error);
-      }
-    } finally {
-      setPendingAction(null);
-    }
   };
 
   const handleStartEdit = (account) => {
@@ -145,7 +131,10 @@ function AccountManagement() {
     const confirmed = await confirmAction({
       title: 'Delete account?',
       message: `The account "${account.name}" will be permanently deleted.`,
-      confirmLabel: 'Delete account'
+      confirmLabel: 'Delete account',
+      footerAction: true,
+      compactActions: true,
+      danger: true,
     });
     if (!confirmed) return;
 
@@ -231,11 +220,11 @@ function AccountManagement() {
   if (loading) return <div className="loading">Loading accounts...</div>;
 
   return (
-    <div className="account-management users-page">
+    <main className="account-management users-page" aria-label="My Accounts">
       <header className="account-page-header users-header">
         <div>
           <h2>My Accounts</h2>
-          <p>Manage account access, sharing, and account-level ad unit and ad channel overview.</p>
+          <p>Manage account access, sharing, and view banner ads and ad channels for each account.</p>
         </div>
         {refreshing && <span className="users-refresh-status">Refreshing…</span>}
       </header>
@@ -290,41 +279,41 @@ function AccountManagement() {
                     />
                     <button
                       type="submit"
-                      className="btn-save"
+                      className="btn btn-primary"
                       disabled={Boolean(pendingAction)}
                     >
                       {pendingAction?.type === 'edit' && pendingAction.id === account._id
                         ? 'Saving…'
                         : 'Save'}
                     </button>
-                    <button type="button" className="btn-cancel-edit" onClick={() => setEditingId(null)}>
+                    <button type="button" className="btn btn-secondary" onClick={() => setEditingId(null)}>
                       Cancel
                     </button>
                   </form>
                 ) : (
-                  <>
-                    <h3>{account.name}</h3>
-                  </>
+                  <h3>{account.name}</h3>
                 )}
               </div>
 
               <div className="account-card-body">
-                <p className="account-info">
-                  <span className="label">Owner:</span>
-                  <span className="value">{account.owner?.email || account.email || '-'}</span>
-                </p>
-                <p className="account-info">
-                  <span className="label">Created:</span>
-                  <span className="value">{account.createdAt ? new Date(account.createdAt).toLocaleDateString() : '-'}</span>
-                </p>
-                <p className="account-info">
-                  <span className="label">Updated:</span>
-                  <span className="value">{account.updatedAt ? new Date(account.updatedAt).toLocaleDateString() : '-'}</span>
-                </p>
-                <p className="account-info">
-                  <span className="label">Shared Users:</span>
-                  <span className="value">{summary.sharedUsersCount || sharedUsers.length || 0}</span>
-                </p>
+                <dl className="account-details">
+                  <div className="account-info">
+                    <dt className="label">Owner</dt>
+                    <dd className="value">{account.owner?.email || account.email || '-'}</dd>
+                  </div>
+                  <div className="account-info">
+                    <dt className="label">Shared Users</dt>
+                    <dd className="value">{summary.sharedUsersCount || sharedUsers.length || 0}</dd>
+                  </div>
+                  <div className="account-info">
+                    <dt className="label">Created</dt>
+                    <dd className="value">{account.createdAt ? new Date(account.createdAt).toLocaleDateString() : '-'}</dd>
+                  </div>
+                  <div className="account-info">
+                    <dt className="label">Updated</dt>
+                    <dd className="value">{account.updatedAt ? new Date(account.updatedAt).toLocaleDateString() : '-'}</dd>
+                  </div>
+                </dl>
 
                 <div className="account-stats">
                   <div className="stat">
@@ -332,12 +321,9 @@ function AccountManagement() {
                     <span className="stat-value">{summary.inventoryCount || 0}</span>
                   </div>
                   <div className="stat">
-                    <span className="stat-label">Ad Units</span>
+                    <span className="stat-label">Banner Ads</span>
                     <span className="stat-value">{summary.adUnitCount || 0}</span>
                   </div>
-                </div>
-
-                <div className="account-stats account-stats-secondary">
                   <div className="stat">
                     <span className="stat-label">Impressions</span>
                     <span className="stat-value">{summary.impressions || 0}</span>
@@ -362,48 +348,37 @@ function AccountManagement() {
                 )}
               </div>
 
-              <div className="account-card-footer">
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={() => handleSwitchAccount(account._id)}
-                  disabled={Boolean(pendingAction)}
-                >
-                  {pendingAction?.type === 'switch' && pendingAction.id === account._id
-                    ? 'Switching…'
-                    : 'Switch to Account'}
-                </button>
-
-                {editingId !== account._id && (
+              {editingId !== account._id && (
+                <div className="account-card-footer">
                   <button
-                    className="btn btn-secondary btn-sm"
+                    className="btn btn-secondary"
                     onClick={() => handleStartEdit(account)}
                     disabled={Boolean(pendingAction)}
                   >
                     Edit Name
                   </button>
-                )}
-
-                {canManageAccount && editingId !== account._id && (
-                  <>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => openShareModal(account)}
-                      disabled={Boolean(pendingAction)}
-                    >
-                      Share
-                    </button>
-                    <button
-                      className="btn btn-danger btn-sm"
-                      onClick={() => handleDeleteAccount(account)}
-                      disabled={Boolean(pendingAction)}
-                    >
-                      {pendingAction?.type === 'delete' && pendingAction.id === account._id
-                        ? 'Deleting…'
-                        : 'Delete'}
-                    </button>
-                  </>
-                )}
-              </div>
+                  {canManageAccount && (
+                    <>
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => openShareModal(account)}
+                        disabled={Boolean(pendingAction)}
+                      >
+                        Share
+                      </button>
+                      <button
+                        className="btn btn-danger"
+                        onClick={() => handleDeleteAccount(account)}
+                        disabled={Boolean(pendingAction)}
+                      >
+                        {pendingAction?.type === 'delete' && pendingAction.id === account._id
+                          ? 'Deleting…'
+                          : 'Delete'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           );
           })}
@@ -423,6 +398,7 @@ function AccountManagement() {
         isOpen={Boolean(shareModalAccount)}
         title="Share Account"
         onClose={closeShareModal}
+        contentClassName="account-share-modal"
         closeOnEscape={false}
         closeOnOverlay={false}
       >
@@ -475,7 +451,7 @@ function AccountManagement() {
           </div>
         </div>
       </Modal>
-    </div>
+    </main>
   );
 }
 

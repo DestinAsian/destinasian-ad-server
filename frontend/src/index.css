@@ -1,7 +1,17 @@
 @import url("https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600;700&family=Rubik:wght@300;400;500;600&display=swap");
 
 :root {
-  --bg-base: #f2efe8;
+  --font-ui: "Rubik", sans-serif;
+  --font-heading: "EB Garamond", serif;
+  --text-ui: 0.875rem;
+  --text-detail: 0.8125rem;
+  --text-compact: 0.75rem;
+  --line-height-ui: 1.45;
+  /* Current (Figma · Addy Theme surfaces) */
+  --bg-base: #ffffff;
+  --bg-channel-card: #ffffff;
+  --bg-popup: #ffffff;
+
   --bg-panel: #faf8f3;
   --bg-elevated: #fffefb;
   --bg-subtle: #eeebe4;
@@ -32,6 +42,10 @@
   --radius-control: 10px;
   --radius-panel: 16px;
   --radius-section: 12px;
+  --content-max-width: 1380px;
+  --content-inline-gutter: clamp(16px, 5vw, 64px);
+  --editor-panel-width: 720px;
+  --editor-panel-gutter: clamp(16px, 4vw, 64px);
   --shadow-soft: 0 4px 14px rgba(17, 24, 28, 0.045);
   --focus-ring: 0 0 0 3px rgba(140, 184, 193, 0.2);
   --transition-fast: 120ms ease;
@@ -39,7 +53,8 @@
 
 body {
   margin: 0;
-  font-family: "Rubik", sans-serif;
+  font-family: var(--font-ui);
+  line-height: var(--line-height-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--bg-base);
@@ -64,18 +79,7 @@ textarea {
 
 .app-shell {
   min-height: 100vh;
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(140, 184, 193, 0.12),
-      transparent 28%
-    ),
-    radial-gradient(
-      circle at top right,
-      rgba(219, 236, 239, 0.25),
-      transparent 24%
-    ),
-    linear-gradient(180deg, #fcfbf8 0%, var(--bg-base) 100%);
+  background-color: var(--bg-base);
 }
 
 .session-validation-warning {
@@ -85,233 +89,4 @@ textarea {
   font-size: 0.9rem;
   padding: 0.65rem 1rem;
   text-align: center;
-}
-
-.app-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 18px 28px;
-  background: rgba(251, 250, 247, 0.92);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(200, 216, 220, 0.7);
-  flex-wrap: wrap;
-}
-
-.app-title {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  line-height: 1;
-}
-
-.app-title-main {
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -2px;
-  color: #111827;
-}
-
-.app-title-sub {
-  margin-top: 4px;
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: -0.5px;
-  color: #14b8a6;
-}
-
-.app-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-}
-
-.app-nav-dropdown {
-  position: relative;
-}
-
-.app-nav-dropdown-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.app-nav-dropdown-icon {
-  font-size: 0.8rem;
-}
-
-.app-nav-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  min-width: 180px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 14px;
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 253, 249, 0.98);
-  box-shadow: 0 10px 24px rgba(20, 30, 38, 0.12);
-  z-index: 30;
-}
-
-.app-nav-dropdown-item {
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ink-body);
-  text-align: left;
-  cursor: pointer;
-}
-
-.app-nav-dropdown-item:hover {
-  background: var(--bg-elevated);
-  border-color: var(--accent-strong);
-}
-
-.app-nav-dropdown-item.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent-strong);
-  color: var(--accent-text);
-}
-
-.app-search-wrap {
-  margin-left: auto;
-  min-width: 280px;
-  max-width: 440px;
-  width: auto;
-  flex: 1 1 320px;
-}
-
-.app-search-input {
-  width: 100%;
-  min-height: 42px;
-  border-radius: 999px;
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 253, 249, 0.9);
-  padding: 0 16px;
-  color: var(--ink-body);
-}
-
-.app-search-input:focus {
-  outline: none;
-  border-color: var(--accent-strong);
-  box-shadow: 0 0 0 3px rgba(140, 184, 193, 0.18);
-}
-
-.app-greeting {
-  margin-left: 4px;
-  color: var(--ink-muted);
-  font-size: 0.95rem;
-  white-space: nowrap;
-}
-
-.app-nav-button,
-.app-logout-button {
-  min-height: 40px;
-  padding: 0 15px;
-  border-radius: 999px;
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 253, 249, 0.86);
-  color: var(--ink-body);
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.2s ease,
-    color 0.2s ease;
-}
-
-.app-nav-button:hover,
-.app-logout-button:hover {
-  transform: translateY(-1px);
-  background: var(--bg-elevated);
-  border-color: var(--accent-strong);
-}
-
-.app-nav-button.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent-strong);
-  color: var(--accent-text);
-}
-
-.app-logout-button {
-  border-color: #d7bfb8;
-  color: var(--danger-text);
-  background: #fcf5f2;
-}
-
-.app-nav-button:focus-visible,
-.app-logout-button:focus-visible,
-.app-nav-dropdown-item:focus-visible,
-.app-search-input:focus-visible {
-  outline: 3px solid rgba(140, 184, 193, 0.3);
-  outline-offset: 2px;
-}
-
-@media (max-width: 900px) {
-  .app-topbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .app-toolbar {
-    width: 100%;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .app-nav-dropdown-menu {
-    right: auto;
-    left: 0;
-  }
-
-  .app-search-wrap {
-    margin-left: 0;
-    min-width: 0;
-    max-width: none;
-    width: 100%;
-    flex: 0 0 auto;
-  }
-}
-
-@media (max-width: 480px) {
-  .app-topbar {
-    padding: 16px;
-    gap: 12px;
-  }
-
-  .app-title-main {
-    font-size: 34px;
-    letter-spacing: -1px;
-  }
-
-  .app-title-sub {
-    font-size: 16px;
-  }
-
-  .app-toolbar {
-    gap: 6px;
-  }
-
-  .app-nav-button,
-  .app-logout-button {
-    min-height: 38px;
-    padding-inline: 12px;
-  }
-
-  .app-greeting {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
 }

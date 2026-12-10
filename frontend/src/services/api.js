@@ -224,8 +224,18 @@ export const adUnitAPI = {
   getBannerLibrary: (signal) => axiosInstance.get('/ad-units/library/banners', { signal }),
   create: (data, config) => axiosInstance.post('/ad-units', data, config),
   update: (id, data, config) => axiosInstance.put(`/ad-units/${id}`, data, config),
-  delete: (id) => axiosInstance.delete(`/ad-units/${id}`),
+  delete: (id, config) => axiosInstance.delete(`/ad-units/${id}`, config),
   updateStatus: (id, status) => axiosInstance.put(`/ad-units/${id}`, { status })
+};
+
+export const mediaLibraryAPI = {
+  list: (params, signal) => axiosInstance.get('/media-library', { params, signal }),
+  checkDuplicate: (imageUrl, signal) => axiosInstance.post('/media-library/check-duplicate', { imageUrl }, { signal }),
+  upload: (data, signal) => axiosInstance.post('/media-library', data, { signal }),
+  getImage: (id, config = {}) => axiosInstance.get(`/media-library/${id}`, config),
+  getUsage: (id, signal) => axiosInstance.get(`/media-library/${id}/usage`, { signal }),
+  delete: (id) => axiosInstance.delete(`/media-library/${id}`),
+  previewUrl: (id) => `${API_BASE_URL}/media-library/${id}/preview`,
 };
 
 export const trackingAPI = {

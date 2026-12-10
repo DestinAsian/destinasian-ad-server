@@ -206,6 +206,11 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const updateAvailableAccounts = useCallback((availableAccounts) => {
+    setAccounts(availableAccounts);
+    setCurrentAccount((active) => availableAccounts.find(({ id }) => id === active?.id) || active);
+  }, []);
+
   const createAccount = async (accountName) => {
     try {
       const response = await secureFetch('/auth/create-account', {
@@ -285,6 +290,7 @@ export const AuthProvider = ({ children }) => {
     resetPassword,
     logout,
     selectAccount,
+    updateAvailableAccounts,
     createAccount,
     updateCurrentUser,
     isAuthenticated: Boolean(user)

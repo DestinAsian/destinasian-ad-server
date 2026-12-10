@@ -189,7 +189,7 @@ function AdUnit({
 
       {creativeType === 'empty' && (
         <div className="responsive-ad__empty">
-          No creative available for this ad unit.
+          No creative available for this banner ad.
         </div>
       )}
     </div>

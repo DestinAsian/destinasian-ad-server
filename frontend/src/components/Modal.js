@@ -39,6 +39,9 @@ const getFocusableElements = (container) => Array.from(
 function Modal({
   isOpen,
   title,
+  titleAction,
+  headerActions,
+  footerActions,
   children,
   onClose,
   contentClassName = '',
@@ -123,11 +126,13 @@ function Modal({
         className={`modal-content ${fullScreen ? 'modal-content-fullscreen' : ''} ${contentClassName}`.trim()}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={titleAction ? title : undefined}
+        aria-labelledby={titleAction ? undefined : titleId}
         tabIndex={-1}
       >
         <div className="modal-header">
-          <h2 id={titleId}>{title}</h2>
+          {titleAction || <h2 id={titleId}>{title}</h2>}
+          {headerActions}
           <button
             ref={closeButtonRef}
             type="button"
@@ -141,6 +146,11 @@ function Modal({
         <div className="modal-body">
           {children}
         </div>
+        {footerActions && (
+          <footer className="modal-footer form-actions">
+            {footerActions}
+          </footer>
+        )}
       </div>
     </div>
   );

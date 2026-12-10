@@ -25,7 +25,8 @@
     "migrate:cleanup-editor-accounts": "node migrations/20260506_cleanup_auto_created_editor_accounts.js up",
     "migrate:rollback:cleanup-editor-accounts": "node migrations/20260506_cleanup_auto_created_editor_accounts.js down",
     "migrate:crm-ad-ids:dry-run": "node migrations/20260706_add_crm_ad_ids.js dry-run",
-    "migrate:crm-ad-ids": "node migrations/20260706_add_crm_ad_ids.js up"
+    "migrate:crm-ad-ids": "node migrations/20260706_add_crm_ad_ids.js up",
+    "migrate:media-library:local": "node migrations/20261208_import_local_media_library.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

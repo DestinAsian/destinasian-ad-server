@@ -1,8 +1,52 @@
+.inventory-shell:has(> :is(.inventory-with-filters, .inventory-create-page)) {
+  display: flex;
+  flex-direction: column;
+}
+
 .inventory-page {
-  padding: 0 34px 28px;
+  width: min(var(--content-max-width), calc(100% - 2 * var(--content-inline-gutter)));
+  margin-inline: auto;
+  padding-block-end: 28px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.inventory-page.inventory-with-filters {
+  --inventory-frame-gutter: clamp(6px, 1.6vw, 22px);
+  flex: 1;
+  padding-inline: var(--inventory-frame-gutter);
+  padding-block-start: 0;
+  padding-block-end: calc(66px + env(safe-area-inset-bottom));
+  border-inline: 1px solid #000;
+}
+
+.inventory-page.inventory-create-page {
+  --editor-panel-footer-height: calc(48px + env(safe-area-inset-bottom));
+  flex: 1;
+  width: min(100%, var(--editor-panel-width));
+  padding-inline: var(--editor-panel-gutter);
+  padding-block-start: 0;
+  padding-block-end: calc(var(--editor-panel-footer-height) + 16px);
+  border-inline: 1px solid #000;
+}
+
+:is(.inventory-page, .inventory-channel-modal) :is(
+  .inventory-card,
+  .inventory-channel-card,
+  .inventory-adunit-list,
+  .inventory-snippet
+) {
+  border: 1px solid #000;
+  box-shadow: none;
+}
+
+:is(.inventory-page, .inventory-channel-modal) .inventory-channel-card {
+  background: var(--bg-channel-card);
+}
+
+:is(.inventory-page, .inventory-channel-modal) :is(.inventory-card, .inventory-adunit-list, .inventory-snippet) {
+  background: #fff;
 }
 
 .inventory-header {
@@ -13,152 +57,118 @@
   padding: 18px 0 4px;
 }
 
+.inventory-with-filters > .inventory-header {
+  position: sticky;
+  inset-block-start: var(--app-header-bottom, 0px);
+  z-index: 5;
+  margin-inline: calc(-1 * var(--inventory-frame-gutter));
+  padding: 12px var(--inventory-frame-gutter);
+  background: var(--bg-base);
+}
+
 .inventory-header-actions {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 8px;
+}
+
+.inventory-header-actions > .btn {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 12px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .inventory-header h1 {
   margin: 0;
-  font-family: "EB Garamond", serif;
+  font-family: var(--font-heading);
   font-size: 2.35rem;
   font-weight: 600;
   color: var(--ink-strong);
-  line-height: 1;
+  line-height: 1.15;
 }
 
-.inventory-header p {
-  margin: 10px 0 0;
-  color: var(--ink-muted);
-  max-width: 640px;
-}
-
-.inventory-header .account-selector {
-  min-width: 260px;
-  flex-shrink: 0;
-}
-
-.inventory-toolbar {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
-.inventory-toolbar-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.inventory-toolbar label {
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-
-.inventory-toolbar select {
-  padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  font-size: 14px;
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--ink-body);
-  min-height: 44px;
-}
-
-.inventory-filter-dropdown {
-  position: relative;
-}
-
-.inventory-filter-trigger {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  font-size: 14px;
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--ink-body);
-  display: flex;
+.inventory-create-page > .inventory-header {
+  flex-direction: row;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-  min-height: 44px;
+  min-height: 68px;
+  padding: 8px 0;
 }
 
-.inventory-filter-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 20;
-  width: 100%;
-  min-width: 240px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
-  box-shadow: var(--shadow-soft);
-  padding: 10px;
+.inventory-create-page .inventory-header h1 {
+  font-size: 1.25rem;
 }
 
-.inventory-filter-menu-actions {
+.inventory-page.inventory-create-page > footer.form-actions {
+  --editor-action-gap: 24px;
+  position: fixed;
+  z-index: 10;
+  inset-inline: 0;
+  inset-block-end: 0;
+  margin: 0;
+}
+
+.inventory-page.inventory-create-page > footer.form-actions > .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: max-content;
+  padding-inline: 12px;
+}
+
+.inventory-filter-actions {
   display: flex;
   gap: 8px;
-  margin-bottom: 8px;
+}
+
+.inventory-filter-actions > .btn {
+  width: auto;
+}
+
+.inventory-filter-summary {
+  margin: 8px 0 4px;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
 }
 
 .inventory-filter-options {
   max-height: 220px;
   overflow: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 
 .inventory-filter-option {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 6px 2px;
   font-size: 13px;
   color: var(--ink-body);
+  cursor: pointer;
 }
 
 .inventory-card {
-  background: linear-gradient(
-    180deg,
-    var(--bg-elevated) 0%,
-    var(--bg-panel) 100%
-  );
-  border: 1px solid var(--line-soft);
   border-radius: 20px;
-  box-shadow: var(--shadow-soft);
   padding: 22px;
-}
-
-.inventory-card h3 {
-  margin: 0;
-  font-family: "EB Garamond", serif;
-  font-size: 1.7rem;
-  color: var(--ink-strong);
-}
-
-.create-ad-channel-toggle {
-  width: 100%;
-}
-
-.create-ad-channel-body {
-  margin-top: 10px;
 }
 
 .inventory-form {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.inventory-description-field {
+  grid-column: 1 / -1;
+  width: min(100%, 30rem);
 }
 
 .inventory-field {
@@ -170,43 +180,60 @@
 
 .inventory-field > span {
   color: var(--ink-muted);
-  font-size: 0.72rem;
+  font-size: var(--text-compact);
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .inventory-field > span small {
   margin-left: 4px;
-  color: rgba(111, 107, 102, 0.72);
-  font-size: 0.65rem;
+  color: var(--ink-muted);
+  font-size: var(--text-compact);
   font-weight: 400;
-  letter-spacing: 0.04em;
+  letter-spacing: normal;
 }
 
-.inventory-form input,
+.inventory-field > .inventory-field-error,
+.inventory-form-error,
+.inventory-form-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+.inventory-field > .inventory-field-error,
+.inventory-form-error {
+  color: var(--danger-text);
+}
+
+.inventory-form-error {
+  grid-column: 1 / -1;
+}
+
+.inventory-form-note {
+  color: var(--ink-muted);
+}
+
+.inventory-form input:not([type="checkbox"]),
 .inventory-form select,
-.inventory-edit-form input,
+.inventory-edit-form input:not([type="checkbox"]),
 .inventory-edit-form select {
   padding: 11px 12px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid #000;
   border-radius: 10px;
   font-size: 14px;
   background: #fff;
 }
 
-.inventory-form input:focus,
-.inventory-edit-form input:focus,
-.inventory-toolbar select:focus,
-.inventory-filter-trigger:focus-visible {
-  outline: none;
-  border-color: rgba(124, 170, 184, 0.75);
-  box-shadow: 0 0 0 3px rgba(199, 224, 231, 0.35);
-}
-
-.inventory-form > .btn-primary {
-  min-width: 144px;
-  justify-self: start;
+.inventory-form input:not([type="checkbox"]):focus-visible,
+.inventory-edit-form input:not([type="checkbox"]):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 .inventory-list {
@@ -215,71 +242,42 @@
   gap: 12px;
 }
 
-.inventory-item {
-  background: rgba(250, 250, 247, 0.82);
-  border: 1px solid var(--line-soft);
-  border-radius: 16px;
-  padding: 16px 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .inventory-channel-card {
-  flex-direction: column;
-  align-items: flex-start;
+  --inventory-duplicate-width: 6rem;
+  --inventory-duplicate-space: calc(var(--inventory-duplicate-width) + 8px);
+  display: grid;
+  grid-template-areas: "channel";
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 0.5rem;
 }
 
-.inventory-channel-card.is-collapsed {
+.inventory-channel-open {
+  grid-area: channel;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
-  padding-top: 14px;
-  padding-bottom: 14px;
-}
-
-.inventory-channel-card.is-expanded {
-  gap: 16px;
-}
-
-.inventory-main {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  flex: 1;
   min-width: 0;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
 }
 
-.inventory-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
+.inventory-channel-card > .inventory-channel-duplicate {
+  grid-area: channel;
+  align-self: start;
+  justify-self: end;
+  width: var(--inventory-duplicate-width);
+  margin-block-start: 14px;
+  margin-inline-end: 18px;
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 
-.inventory-name {
-  font-weight: 600;
-  color: var(--ink-strong);
-}
-
-.inventory-list-card-toggle,
-.inventory-channel-toggle {
-  width: 100%;
-}
-
-.inventory-list-card-header {
-  display: flex;
-  flex-direction: column;
-}
-
-.inventory-list-card-toggle h3 {
-  margin: 0;
-}
-
-.inventory-list-card .inventory-list-card-toggle {
-  margin-bottom: 14px;
-}
-
-.inventory-channel-toggle-label {
+.inventory-channel-card-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -288,8 +286,14 @@
   min-width: 0;
 }
 
-.inventory-channel-toggle .inventory-inline-metrics {
-  justify-content: flex-end;
+.inventory-channel-open > .inventory-channel-card-heading {
+  padding-inline-end: var(--inventory-duplicate-space);
+}
+
+.inventory-name {
+  font-weight: 600;
+  color: var(--ink-strong);
+  overflow-wrap: anywhere;
 }
 
 .inventory-channel-body {
@@ -309,9 +313,7 @@
 .inventory-inline-metrics span {
   font-size: 12px;
   padding: 5px 8px;
-  border-radius: 999px;
-  background: rgba(223, 236, 240, 0.58);
-  color: var(--accent-text);
+  color: var(--ink-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -322,10 +324,9 @@
 }
 
 .inventory-status {
-  align-self: flex-start;
   padding: 4px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-compact);
   font-weight: 600;
   line-height: 1;
 }
@@ -350,21 +351,7 @@
 .inventory-collapsed-summary span {
   font-size: 12px;
   padding: 5px 8px;
-  border-radius: 999px;
-  background: rgba(223, 236, 240, 0.38);
   color: var(--ink-muted);
-}
-
-.inventory-actions {
-  display: flex;
-  justify-content: flex-start;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.inventory-actions .btn-sm {
-  flex: 1;
-  min-width: 120px;
 }
 
 .inventory-snippet-actions {
@@ -381,23 +368,35 @@
   color: #555;
 }
 
-.inventory-performance {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
+.inventory-channel-summary,
+.inventory-channel-meta,
 .inventory-performance-summary {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
+.inventory-channel-summary {
+  justify-content: space-between;
+}
+
+.inventory-channel-summary,
+.inventory-performance-summary {
+  flex-wrap: wrap;
+}
+
+.inventory-channel-meta {
+  min-width: 0;
+}
+
+.inventory-channel-meta .inventory-key {
+  overflow-wrap: anywhere;
+}
+
 .inventory-summary-toggle {
-  border: 1px solid transparent;
-  background: rgba(223, 236, 240, 0.42);
-  color: var(--accent-text);
+  border: 1px solid #000;
+  background: #fff;
+  color: var(--ink-body);
   border-radius: 999px;
   padding: 6px 10px;
   font-size: 12px;
@@ -405,12 +404,12 @@
 }
 
 .inventory-summary-toggle:hover {
-  border-color: rgba(111, 152, 166, 0.5);
+  background: #f5f5f5;
 }
 
 .inventory-summary-toggle.is-active {
-  border-color: #6f98a6;
-  background: rgba(111, 152, 166, 0.18);
+  background: var(--ink-strong);
+  color: #fff;
 }
 
 .inventory-performance-empty {
@@ -427,7 +426,7 @@
 .inventory-adunit-line {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed var(--line-soft);
+  border-top: 1px dashed #000;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 10px;
@@ -438,15 +437,17 @@
   color: var(--ink-body);
 }
 
+.inventory-adunit-line .inventory-banner-metric {
+  color: var(--ink-strong);
+}
+
 .inventory-snippet {
   margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 0;
-  border: 1px solid var(--line-soft);
   border-radius: 10px;
   overflow: hidden;
-  background: rgba(247, 249, 248, 0.9);
 }
 
 .inventory-snippet-toggle {
@@ -461,11 +462,11 @@
 }
 
 .inventory-snippet-toggle:hover {
-  background: rgba(223, 236, 240, 0.35);
+  background: #f5f5f5;
 }
 
 .inventory-snippet-body {
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid #000;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -480,7 +481,7 @@
 }
 
 .inventory-snippet code {
-  background: #f3f4f6;
+  background: #fff;
   padding: 6px 8px;
   border-radius: 6px;
   font-size: 12px;
@@ -490,26 +491,28 @@
 
 .inventory-edit-form {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 12px;
   width: 100%;
 }
 
+.inventory-edit-form input[type="text"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.inventory-channel-modal .inventory-edit-form .inventory-edit-compact-field input[type="text"] {
+  min-height: var(--control-height-sm);
+}
+
 .inventory-edit-form .inventory-toggle {
   align-self: end;
-  min-height: 43px;
-  padding: 0 8px;
+  min-height: var(--control-height-sm);
+  white-space: nowrap;
 }
 
-.inventory-edit-actions {
+.inventory-edit-description-field {
   grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.inventory-edit-actions .btn {
-  min-width: 130px;
 }
 
 .inventory-form-adunits {
@@ -520,7 +523,7 @@
 }
 
 .inventory-form-adunits-label {
-  font-size: 13px;
+  font-size: var(--text-ui);
   font-weight: 600;
   color: #444;
 }
@@ -534,64 +537,47 @@
 
 .inventory-form-adunits-header > span {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-detail);
 }
 
 .inventory-adunit-list {
-  border: 1px solid #d1d5db;
   border-radius: 8px;
   max-height: min(75vh, 780px);
   overflow: auto;
   padding: 8px;
   display: grid;
-  gap: 6px;
-  background: #fff;
-}
-
-/* The edit list renders a name, campaign and status on separate lines.
-   Keep each grid row tall enough for all three so metadata cannot overlap. */
-.inventory-edit-form .inventory-adunit-list {
   align-content: start;
   grid-auto-rows: minmax(68px, max-content);
   gap: 10px;
 }
 
-.inventory-edit-form
-  .inventory-adunit-list
-  > .selectable-checkbox-item {
-  align-items: flex-start;
+.inventory-adunit-list > .selectable-checkbox-item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
   height: auto;
   min-height: 68px;
   padding: 8px 10px;
 }
 
-.inventory-edit-form
-  .inventory-adunit-list
-  > .selectable-checkbox-item
-  > input[type="checkbox"] {
-  margin-top: 2px;
+.inventory-adunit-list > .selectable-checkbox-item > input[type="checkbox"] {
+  margin-top: 0;
 }
 
-.inventory-edit-form .inventory-adunit-choice-text {
-  min-width: 0;
-  line-height: 1.3;
+.inventory-banner-thumbnail {
+  width: 48px;
+  height: 48px;
 }
 
-.inventory-edit-form .inventory-adunit-choice-name,
-.inventory-edit-form .inventory-adunit-choice-meta {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.inventory-edit-form
-  .inventory-adunit-list
-  > .selectable-checkbox-item.selected {
-  background: #edf6f7;
-  border-color: #8db5be;
-}
-
-.inventory-edit-form .inventory-adunit-choice-meta {
-  color: #151412;
+.inventory-banner-thumbnail .inventory-banner-thumbnail-image {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 1px solid #000;
+  border-radius: 4px;
+  object-fit: contain;
+  font-size: 0.625rem;
+  text-align: center;
 }
 
 .selectable-checkbox-item {
@@ -622,90 +608,89 @@
   margin-top: 2px;
 }
 
+:is(.inventory-page, .inventory-channel-modal) .inventory-adunit-list > .selectable-checkbox-item:is(:hover, .selected) {
+  background: #f5f5f5;
+  border-color: #000;
+}
+
+:is(.inventory-page, .inventory-channel-modal) :is(.inventory-filter-option, .selectable-checkbox-item, .inventory-toggle) > input[type="checkbox"] {
+  border-width: 1px;
+  border-color: #000;
+  background: #fff;
+}
+
+:is(.inventory-page, .inventory-channel-modal) :is(.inventory-filter-option, .selectable-checkbox-item, .inventory-toggle) > input[type="checkbox"]:checked {
+  background: var(--ink-strong);
+}
+
+:is(.inventory-page, .inventory-channel-modal) .btn-secondary {
+  border-color: #000;
+  background: #fff;
+}
+
+:is(.inventory-page, .inventory-channel-modal) .btn-secondary:hover:not(:disabled) {
+  background: #f5f5f5;
+}
+
+.inventory-channel-modal .btn-danger,
+.inventory-channel-modal .btn-danger:hover:not(:disabled) {
+  border-color: #000;
+}
+
 .inventory-adunit-choice-text {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .inventory-adunit-choice-name {
+  font-size: var(--text-ui);
   font-weight: 500;
   color: #111827;
 }
 
 .inventory-adunit-choice-meta {
-  font-size: 12px;
-  color: #6b7280;
-}
-
-.inventory-page .ad-unit-cms {
-  margin: 0;
-}
-
-.inventory-page .ad-unit-cms-toggle {
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  cursor: pointer;
-}
-
-.inventory-page .ad-unit-cms-body {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  font-size: var(--text-compact);
+  color: var(--ink-strong);
 }
 
 @media (max-width: 1100px) {
-  .inventory-form,
-  .inventory-edit-form {
-    grid-template-columns: 1fr;
-  }
-
-  .inventory-main {
-    width: 100%;
-  }
-
-  .inventory-channel-toggle-label {
+  .inventory-channel-card-heading {
     flex-direction: column;
     align-items: flex-start;
   }
 
-  .inventory-channel-toggle .inventory-inline-metrics {
+  .inventory-channel-open > .inventory-channel-card-heading {
+    padding-inline-end: 0;
+  }
+
+  .inventory-channel-card-heading .inventory-name {
+    max-width: 100%;
+    padding-inline-end: var(--inventory-duplicate-space);
+  }
+
+  .inventory-channel-card > .inventory-channel-duplicate {
+    margin-block-start: 10px;
+  }
+
+  .inventory-channel-card .inventory-inline-metrics {
     width: 100%;
     justify-content: flex-start;
   }
 
-  .inventory-actions {
-    justify-content: flex-start;
-  }
-
-  .inventory-toolbar {
-    grid-template-columns: 1fr;
-  }
-
-  .inventory-edit-form .inventory-toggle {
-    align-self: start;
-  }
 }
 
 @media (max-width: 768px) {
   .inventory-page {
-    padding: 16px;
+    padding-block: 14px 16px;
   }
 
   .inventory-header {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .inventory-header .account-selector {
-    width: 100%;
-    min-width: 0;
   }
 
   .inventory-card {
@@ -716,106 +701,86 @@
     font-size: 2rem;
   }
 
-  .create-ad-channel-toggle {
-    width: 100%;
-    justify-content: space-between;
-  }
-
   .inventory-inline-metrics {
     width: 100%;
     justify-content: flex-start;
   }
 
-  .inventory-adunit-line {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .inventory-actions {
-    flex-direction: column;
-    padding: 12px 0 0;
-  }
-
-  .inventory-actions .btn-sm {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .inventory-edit-actions {
-    flex-direction: column;
-  }
-
-  .inventory-edit-actions .btn {
-    width: 100%;
-  }
-
-  .inventory-info {
-    width: 100%;
-  }
 }
 
-.inventory-account-filter {
-  width: min(100%, 330px);
+.inventory-header-actions .inventory-create-button,
+.inventory-channel-card .inventory-channel-duplicate {
+  border: 1px solid #000;
+  background: #000;
+  color: #fff;
 }
 
-.inventory-header-actions {
-  position: relative;
-  flex: 1;
+.inventory-header-actions .inventory-create-button:hover,
+.inventory-channel-card .inventory-channel-duplicate:hover:not(:disabled) {
+  background: #222;
+}
+
+body:has(.inventory-shell) .toast-viewport {
+  inset-block-start: calc(var(--app-header-bottom, 0px) + var(--space-4));
+}
+
+:is(.cms-setup-modal, .inventory-channel-modal) > .modal-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px var(--editor-panel-gutter) 16px;
+}
+
+.inventory-channel-modal > .modal-header:has(> .inventory-inline-metrics) {
+  gap: 8px;
+}
+
+.inventory-channel-modal > .modal-header h2 {
   min-width: 0;
-}
-
-.inventory-header-actions .background-refresh-status {
-  position: absolute;
-  inset: 0 0 auto auto;
-}
-
-.inventory-setup-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.inventory-setup-actions:has(> .is-expanded) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.inventory-setup-actions > .ad-unit-cms,
-.inventory-setup-actions > .create-ad-channel-card {
-  align-self: start;
-  margin: 0;
-  padding: 0 12px;
-  border-radius: var(--radius-section);
-  box-shadow: none;
-}
-
-.inventory-setup-actions > .is-expanded {
-  padding-bottom: 14px;
-}
-
-.inventory-setup-actions > div > .ad-unit-cms-toggle {
-  min-height: var(--control-height);
-  gap: 6px;
-  text-align: left;
-}
-
-.inventory-setup-actions :is(.ad-unit-cms-label, h3) {
-  margin: 0;
-  padding: 0;
-  color: var(--ink-body);
-  font: 500 0.8rem/1.25 "Rubik", sans-serif;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
-.inventory-setup-actions .ad-unit-cms-code {
   overflow-wrap: anywhere;
+}
+
+.inventory-channel-modal > .modal-header .inventory-inline-metrics {
+  min-width: min-content;
+  margin-inline-start: auto;
+  gap: 4px 8px;
+}
+
+.inventory-channel-modal > .modal-header .inventory-inline-metrics > span {
+  padding: 0;
+  font-size: var(--text-compact);
+  white-space: nowrap;
+}
+
+.inventory-channel-modal > .modal-footer {
+  flex: none;
+  margin: 0;
+}
+
+.inventory-channel-modal > .modal-footer > button.btn[type="submit"] {
+  min-width: max-content;
+}
+
+.cms-setup-modal .ad-unit-cms-code {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  border-color: #000;
+  background: #fff;
+}
+
+.cms-setup-modal .ad-unit-cms-actions > .btn {
+  width: auto;
+  border-color: #000;
+  color: var(--ink-body);
+  background: #fff;
+}
+
+.cms-setup-modal .ad-unit-cms-actions > .btn:hover:not(:disabled) {
+  background: #f5f5f5;
 }
 
 @media (max-width: 768px) {
   .inventory-page {
     gap: 12px;
-    padding-top: 14px;
   }
 
   .inventory-header {
@@ -823,23 +788,281 @@
     padding: 0;
   }
 
-  .inventory-header-actions,
-  .inventory-account-filter {
+  .inventory-header-actions {
+    justify-content: flex-start;
+  }
+
+  .inventory-header-copy > .background-refresh-status:empty {
+    display: none;
+  }
+
+  .inventory-channel-card :is(.inventory-channel-open, .inventory-channel-duplicate) {
+    scroll-margin-block: 104px 58px;
+  }
+}
+
+@media (min-width: 541px) and (max-width: 768px) {
+  .inventory-with-filters > .inventory-header {
+    flex-direction: row;
+    align-items: center;
+    padding-block: 8px;
+  }
+}
+
+@media (max-width: 540px) {
+  .inventory-with-filters > .inventory-header {
+    gap: 6px;
+    padding-block: 8px;
+  }
+
+  .inventory-channel-card {
+    --inventory-duplicate-width: 5.25rem;
+  }
+
+  .inventory-channel-open {
+    padding: 8px 10px 10px;
+    gap: 6px;
+  }
+
+  .inventory-channel-card > .inventory-channel-duplicate {
+    min-height: var(--control-height-sm);
+    margin-block-start: 8px;
+    margin-inline-end: 10px;
+  }
+
+  .inventory-channel-open > .inventory-channel-card-heading {
+    gap: 4px;
+    padding-block: 0;
+    letter-spacing: 0.04em;
+  }
+
+  .inventory-channel-card-heading .inventory-name {
+    align-content: center;
+    min-height: var(--control-height-sm);
+  }
+
+  .inventory-channel-card :is(.inventory-inline-metrics, .inventory-collapsed-summary) {
+    gap: 3px 10px;
+    margin: 0;
+  }
+
+  .inventory-channel-card :is(.inventory-inline-metrics, .inventory-collapsed-summary) > span {
+    padding: 0;
+    white-space: nowrap;
+  }
+
+  .inventory-channel-card .inventory-inline-metrics > span {
+    font-size: var(--text-compact);
+    letter-spacing: normal;
+  }
+
+  .inventory-with-filters .reporting-filter-inner {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .inventory-with-filters .reporting-filter-trigger {
     width: 100%;
   }
 
-  .inventory-toolbar {
+  .inventory-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px), (max-width: 900px) and (max-height: 480px) {
+  .inventory-create-page > .inventory-header {
+    min-height: 52px;
+  }
+
+  :is(.inventory-form, .inventory-edit-form) .inventory-field > input[type="text"] {
+    min-height: var(--control-height);
+    padding-block: 8px;
+  }
+
+  :is(.inventory-create-page, .inventory-channel-modal) .inventory-adunit-list {
+    max-height: none;
+    overflow: visible;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  :is(.inventory-create-page, .inventory-channel-modal) .inventory-adunit-list > .selectable-checkbox-item {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    padding: 8px;
+  }
+
+  :is(.inventory-create-page, .inventory-channel-modal) .inventory-banner-thumbnail {
+    width: 40px;
+    height: 40px;
+  }
+
+  :is(.cms-setup-modal, .inventory-channel-modal) > .modal-header {
+    min-height: 56px;
+    padding: 6px var(--editor-panel-gutter) 8px;
+  }
+
+  .inventory-channel-modal > .modal-header:has(> .inventory-inline-metrics) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+
+  .inventory-channel-modal > .modal-header > .inventory-inline-metrics {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    justify-content: space-between;
+    margin: 0;
+  }
+
+  .inventory-channel-modal > .modal-header > .modal-close {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .inventory-channel-modal .inventory-adunit-line {
+    gap: 3px 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .inventory-adunit-line > strong,
+  .inventory-adunit-line > span:not(.inventory-banner-metric) {
+    flex-basis: 100%;
+  }
+
+  .inventory-adunit-line > .inventory-banner-metric {
+    white-space: nowrap;
+  }
+
+  body:has(.inventory-shell) .confirm-dialog {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+  }
+
+  body:has(.inventory-shell) .confirm-dialog-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 767px), (max-width: 900px) and (max-height: 480px) {
+  :is(.inventory-page, .inventory-channel-modal, .cms-setup-modal) {
+    font-size: 0.8125rem;
+  }
+
+  .inventory-with-filters .inventory-header h1 {
+    font-size: 1.375rem;
+  }
+
+  .inventory-create-page .inventory-header h1,
+  .modal-content:is(.inventory-channel-modal, .cms-setup-modal) > .modal-header h2 {
+    font-size: 1.125rem;
+  }
+
+  .inventory-with-filters .inventory-header-actions > .btn {
+    font-size: 0.875rem;
+  }
+
+  :is(.inventory-channel-modal, .cms-setup-modal) > .modal-header > .modal-close {
+    font-size: 1.25rem;
+    line-height: 1;
+  }
+
+  :is(.inventory-channel-modal, .cms-setup-modal) > .modal-header > .modal-close,
+  .inventory-with-filters .filter-popover-close {
+    position: relative;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+  }
+
+  :is(.inventory-channel-modal, .cms-setup-modal) > .modal-header > .modal-close::before,
+  .inventory-with-filters .filter-popover-close::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  :is(.inventory-form, .inventory-edit-form) .inventory-field > input[type="text"] {
+    font-size: 0.875rem;
+  }
+
+  .inventory-with-filters :is(.reporting-filter-trigger, .filter-popover-header, .inventory-filter-option, .reporting-filter-popover select),
+  :is(.inventory-page, .inventory-channel-modal) :is(.inventory-toggle, .inventory-key, .inventory-desc, .inventory-performance-empty),
+  .inventory-page.inventory-create-page > .form-actions > .btn {
+    font-size: var(--text-detail);
+  }
+
+  /* Override the legacy .btn-sm font size only on mobile Channels. */
+  :is(.inventory-page, .inventory-channel-modal, .cms-setup-modal) .btn-sm {
+    font-size: 0.75rem !important;
+  }
+
+  .inventory-with-filters .filter-popover-close > svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  :is(.inventory-page, .inventory-channel-modal) .inventory-adunit-list > .selectable-checkbox-item {
+    font-size: 0.75rem;
+  }
+
+  .inventory-channel-card .inventory-name {
+    font-size: var(--text-ui);
+    line-height: 1.25;
+  }
+
+  .inventory-channel-card :is(.inventory-inline-metrics > span, .inventory-collapsed-summary > span),
+  .inventory-channel-modal :is(.inventory-summary-toggle, .inventory-adunit-line > span, .inventory-snippet-label, .inventory-snippet code),
+  .cms-setup-modal .ad-unit-cms-code {
+    font-size: var(--text-compact);
+  }
+
+  .cms-setup-modal .ad-unit-cms-description {
+    font-size: var(--text-detail);
+  }
+
+  body:has(.inventory-shell) .confirm-dialog-content h2 {
+    font-size: 1.0625rem;
+  }
+
+  body:has(.inventory-shell) :is(.confirm-dialog-content p, .app-toast-message) {
+    font-size: var(--text-ui);
+  }
+
+  body:has(.inventory-shell) :is(.confirm-dialog-actions > button, .app-toast-title, .app-toast-close) {
+    font-size: var(--text-detail);
+  }
+}
+
+@media (max-width: 480px) {
+  .inventory-channel-summary,
+  .inventory-channel-meta,
+  .inventory-performance-summary {
+    gap: 6px;
+  }
+
+  .inventory-channel-summary :is(.inventory-status, .inventory-summary-toggle) {
+    padding-inline: 6px;
+  }
+
+  .inventory-channel-modal .inventory-edit-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
-  .inventory-toolbar-group:last-child {
+  .inventory-edit-form .inventory-toggle {
     grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 360px) {
+  .inventory-header-actions > .btn {
+    padding-inline: 9px;
   }
 
-  .inventory-toolbar select {
-    width: 100%;
-    min-width: 0;
-    padding-inline: 10px;
-  }
 }

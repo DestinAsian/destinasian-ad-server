@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import AuthLayout from '../components/AuthLayout';
 import { useAuth } from '../contexts/AuthContext';
-import '../styles/Auth.css';
 
 function ResetPassword({ onNavigate, initialToken = '' }) {
   const [token, setToken] = useState(initialToken || '');
@@ -51,69 +51,66 @@ function ResetPassword({ onNavigate, initialToken = '' }) {
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <h2>Reset Password</h2>
-        {error && <div className="error-message">{error}</div>}
-        {message && <div className="info-message">{message}</div>}
+    <AuthLayout title="Reset Password">
+      {error && <div className="error-message" role="alert">{error}</div>}
+      {message && <div className="info-message" role="status">{message}</div>}
+      {!token && (
+        <div className="error-message" role="alert">
+          This password reset link is missing or invalid. Request a new link.
+        </div>
+      )}
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label htmlFor="reset-new-password">New Password</label>
+          <input
+            id="reset-new-password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            disabled={loading}
+            minLength="12"
+            maxLength="128"
+            autoComplete="new-password"
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="reset-confirm-password">Confirm New Password</label>
+          <input
+            id="reset-confirm-password"
+            type="password"
+            value={passwordConfirm}
+            onChange={(e) => setPasswordConfirm(e.target.value)}
+            required
+            disabled={loading}
+            minLength="12"
+            maxLength="128"
+            autoComplete="new-password"
+          />
+        </div>
+        <button type="submit" className="btn-primary" disabled={loading || !token}>
+          {loading ? 'Resetting...' : 'Reset Password'}
+        </button>
+      </form>
+      <p className="auth-toggle">
         {!token && (
-          <div className="error-message">
-            This password reset link is missing or invalid. Request a new link.
-          </div>
-        )}
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="reset-new-password">New Password:</label>
-            <input
-              id="reset-new-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              disabled={loading}
-              minLength="12"
-              maxLength="128"
-              autoComplete="new-password"
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="reset-confirm-password">Confirm New Password:</label>
-            <input
-              id="reset-confirm-password"
-              type="password"
-              value={passwordConfirm}
-              onChange={(e) => setPasswordConfirm(e.target.value)}
-              required
-              disabled={loading}
-              minLength="12"
-              maxLength="128"
-              autoComplete="new-password"
-            />
-          </div>
-          <button type="submit" className="btn-primary" disabled={loading || !token}>
-            {loading ? 'Resetting...' : 'Reset Password'}
-          </button>
-        </form>
-        <p className="auth-toggle">
-          {!token && (
-            <button
-              type="button"
-              className="link-button auth-recovery-action"
-              onClick={() => onNavigate('forgot')}
-            >
-              Request a new reset link
-            </button>
-          )}
           <button
             type="button"
-            className="link-button"
-            onClick={() => onNavigate('login')}
+            className="link-button auth-recovery-action"
+            onClick={() => onNavigate('forgot')}
           >
-            Back to login
+            Request a new reset link
           </button>
-        </p>
-      </div>
-    </div>
+        )}
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => onNavigate('login')}
+        >
+          Back to login
+        </button>
+      </p>
+    </AuthLayout>
   );
 }
 

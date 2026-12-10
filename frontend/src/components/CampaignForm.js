@@ -24,7 +24,7 @@ const buildMappingsFromCampaign = (campaign) => {
 
       return {
         adUnitId: String(adUnit._id || adUnit.id || ""),
-        adUnitName: adUnit.name || "Untitled Ad Unit",
+        adUnitName: adUnit.name || "Untitled Banner Ad",
         inventoryIds: [...new Set(inventoryIds)],
       };
     })
@@ -35,7 +35,7 @@ const normalizeMappings = (mappings = []) =>
   mappings
     .map((mapping) => ({
       adUnitId: String(mapping.adUnitId || ""),
-      adUnitName: mapping.adUnitName || "Untitled Ad Unit",
+      adUnitName: mapping.adUnitName || "Untitled Banner Ad",
       inventoryIds: Array.isArray(mapping.inventoryIds)
         ? mapping.inventoryIds.map(String)
         : [],
@@ -107,8 +107,8 @@ function CampaignForm({
       : assignmentStatus === "error"
         ? "Assignments temporarily unavailable"
         : mappingRows.length > 0
-          ? `${assignedAdUnitCount} of ${mappingRows.length} ad units assigned`
-          : "No ad units to assign";
+          ? `${assignedAdUnitCount} of ${mappingRows.length} banner ads assigned`
+          : "No banner ads to assign";
 
   useEffect(() => {
     setIsAssignmentOpen(true);
@@ -371,7 +371,7 @@ function CampaignForm({
       )}
       {mappingError && <span className="error-message">{mappingError}</span>}
       {assignmentStatus === "success" && mappingRows.length === 0 && (
-        <p className="no-data">No ad units in this campaign yet.</p>
+        <p className="no-data">No banner ads in this campaign yet.</p>
       )}
       {sortedMappingRows.map((row) => (
         <div key={row.adUnitId} className="campaign-mapping-row">
@@ -474,13 +474,13 @@ function CampaignForm({
           <>
             <div className="campaign-editor-section-summary form-group form-full-width">
               <div>
-                <strong>Ad Units</strong>
+                <strong>Banner Ads</strong>
                 <span>
-                  {(campaign.adUnits || []).length} ad units in this campaign
+                  {(campaign.adUnits || []).length} banner ads in this campaign
                 </span>
               </div>
               <span className="campaign-editor-inline-status">
-                Manage Ad Units below
+                Manage Banner Ads below
               </span>
             </div>
             {adUnitManagementContent && (
@@ -489,7 +489,7 @@ function CampaignForm({
               </div>
             )}
             <div className="form-group form-full-width">
-              <label>Ad Unit Ad Channel Assignments</label>
+              <label>Channel Assignments for Banner Ads</label>
               <div className="form-popup-summary">
                 <div>
                   <span>{assignmentSummary}</span>
@@ -502,8 +502,8 @@ function CampaignForm({
                   aria-controls="campaign-ad-channel-assignments"
                   aria-label={
                     isAssignmentOpen
-                      ? "Close Ad Unit Ad Channel Assignments"
-                      : "Open Ad Unit Ad Channel Assignments"
+                      ? "Close Channel Assignments for Banner Ads"
+                      : "Open Channel Assignments for Banner Ads"
                   }
                   title={
                     isAssignmentOpen

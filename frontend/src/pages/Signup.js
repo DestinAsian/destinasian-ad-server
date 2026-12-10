@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
+import AuthLayout from '../components/AuthLayout';
 import { useAuth } from '../contexts/AuthContext';
-import '../styles/Auth.css';
 
 function Signup({ onNavigate, ownerExists = false }) {
   const [name, setName] = useState('');
@@ -36,7 +36,7 @@ function Signup({ onNavigate, ownerExists = false }) {
 
     const result = await register(name, email, password, passwordConfirm, accountName || name);
     if (result.success) {
-      onNavigate('dashboard');
+      onNavigate('reporting');
     } else {
       setError(result.error);
     }
@@ -45,99 +45,96 @@ function Signup({ onNavigate, ownerExists = false }) {
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <h2>Create Account</h2>
-        {ownerExists && (
-          <div className="error-message">
-            Owner setup is already complete. Ask the owner to grant editor access.
-          </div>
-        )}
-        {error && <div className="error-message">{error}</div>}
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="signup-name">Name:</label>
-            <input
-              id="signup-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              disabled={loading}
-              readOnly={ownerExists}
-              autoComplete="email"
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="signup-account">Account Name (optional):</label>
-            <input
-              id="signup-account"
-              type="text"
-              value={accountName}
-              onChange={(e) => setAccountName(e.target.value)}
-              placeholder={name || 'Your account name'}
-              disabled={loading}
-              readOnly={ownerExists}
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="signup-email">Email:</label>
-            <input
-              id="signup-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              disabled={loading}
-              readOnly={ownerExists}
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="signup-password">Password:</label>
-            <input
-              id="signup-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              disabled={loading}
-              minLength="12"
-              maxLength="128"
-              readOnly={ownerExists}
-              autoComplete="new-password"
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="signup-confirm-password">Confirm Password:</label>
-            <input
-              id="signup-confirm-password"
-              type="password"
-              value={passwordConfirm}
-              onChange={(e) => setPasswordConfirm(e.target.value)}
-              required
-              disabled={loading}
-              minLength="12"
-              maxLength="128"
-              readOnly={ownerExists}
-              autoComplete="new-password"
-            />
-          </div>
-          <button type="submit" className="btn-primary" disabled={loading || ownerExists}>
-            {loading ? 'Creating Account...' : 'Sign Up'}
-          </button>
-        </form>
-        <p className="auth-toggle">
-          Already have an account?{' '}
-          <button 
-            type="button" 
-            className="link-button"
-            onClick={() => onNavigate('login')}
-          >
-            Login
-          </button>
-        </p>
-      </div>
-    </div>
+    <AuthLayout title="Create Account">
+      {ownerExists && (
+        <div className="error-message" role="alert">
+          Owner setup is already complete. Ask the owner to grant editor access.
+        </div>
+      )}
+      {error && <div className="error-message" role="alert">{error}</div>}
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label htmlFor="signup-name">Name</label>
+          <input
+            id="signup-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            disabled={loading}
+            readOnly={ownerExists}
+            autoComplete="email"
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="signup-account">Account Name (optional)</label>
+          <input
+            id="signup-account"
+            type="text"
+            value={accountName}
+            onChange={(e) => setAccountName(e.target.value)}
+            placeholder={name || 'Your account name'}
+            disabled={loading}
+            readOnly={ownerExists}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="signup-email">Email</label>
+          <input
+            id="signup-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            disabled={loading}
+            readOnly={ownerExists}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="signup-password">Password</label>
+          <input
+            id="signup-password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            disabled={loading}
+            minLength="12"
+            maxLength="128"
+            readOnly={ownerExists}
+            autoComplete="new-password"
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="signup-confirm-password">Confirm Password</label>
+          <input
+            id="signup-confirm-password"
+            type="password"
+            value={passwordConfirm}
+            onChange={(e) => setPasswordConfirm(e.target.value)}
+            required
+            disabled={loading}
+            minLength="12"
+            maxLength="128"
+            readOnly={ownerExists}
+            autoComplete="new-password"
+          />
+        </div>
+        <button type="submit" className="btn-primary" disabled={loading || ownerExists}>
+          {loading ? 'Creating Account...' : 'Sign Up'}
+        </button>
+      </form>
+      <p className="auth-toggle">
+        Already have an account?{' '}
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => onNavigate('login')}
+        >
+          Login
+        </button>
+      </p>
+    </AuthLayout>
   );
 }
 

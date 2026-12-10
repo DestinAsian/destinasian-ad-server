@@ -6,7 +6,7 @@ const pickFields = (payload = {}, allowed = []) => Object.fromEntries(
 const campaignUpdateFields = ['name', 'description', 'startDate', 'endDate', 'status'];
 const adUnitUpdateFields = [
   'name', 'description', 'campaign', 'startDate', 'endDate', 'status',
-  'imageUrl', 'htmlCreative', 'iframeUrl', 'clickUrl', 'width', 'aspectRatio',
+  'imageUrl', 'altText', 'htmlCreative', 'iframeUrl', 'clickUrl', 'width', 'aspectRatio',
 ];
 
 const duplicateKeyMessage = (error, entity) => {

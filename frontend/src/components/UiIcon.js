@@ -28,9 +28,26 @@ const iconPaths = {
       <path d="M10 10v6M14 10v6" />
     </>
   ),
+  download: <path d="M12 3v12m-4-4 4 4 4-4M5 15v5h14v-5" />,
+  upload: <path d="M12 15V3m-4 4 4-4 4 4M5 15v5h14v-5" />,
+  "arrow-left": <path d="M19 12H5m6-6-6 6 6 6" />,
+  "arrow-right": <path d="M5 12h14m-6-6 6 6-6 6" />,
   "chevron-down": <path d="m8 10 4 4 4-4" />,
   "chevron-up": <path d="m8 14 4-4 4 4" />,
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="5.5" />
+      <path d="m15 15 4 4" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="3" />
+      <path d="M5.5 19v-1a6.5 6.5 0 0 1 13 0v1" />
+    </>
+  ),
   minus: <path d="M8 12h8" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   close: (
     <>
       <path d="m8 8 8 8" />
@@ -42,6 +59,13 @@ const iconPaths = {
       <rect x="4" y="5" width="16" height="14" rx="2" />
       <circle cx="9" cy="10" r="1.5" />
       <path d="m5 17 4.5-4 3 2.5 2-2 4.5 3.5" />
+    </>
+  ),
+  images: (
+    <>
+      <rect x="6" y="3" width="15" height="13" rx="2" />
+      <circle cx="11" cy="8" r="1.25" />
+      <path d="m6 13 4-3 3 2.5 3-3 5 4M3 8v11a2 2 0 0 0 2 2h12" />
     </>
   ),
 };

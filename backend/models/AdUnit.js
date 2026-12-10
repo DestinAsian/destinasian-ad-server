@@ -107,6 +107,10 @@ const adUnitSchema = new mongoose.Schema(
       type: String,
       trim: true
     },
+    altText: {
+      type: String,
+      trim: true
+    },
     htmlCreative: {
       type: String
     },

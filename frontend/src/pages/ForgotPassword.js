@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
+import AuthLayout from '../components/AuthLayout';
 import { useAuth } from '../contexts/AuthContext';
-import '../styles/Auth.css';
 
 function ForgotPassword({ onNavigate }) {
   const [email, setEmail] = useState('');
@@ -26,40 +26,37 @@ function ForgotPassword({ onNavigate }) {
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <h2>Forgot Password</h2>
-        {error && <div className="error-message">{error}</div>}
-        {message && <div className="info-message">{message}</div>}
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="forgot-email">Email:</label>
-            <input
-              id="forgot-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              disabled={loading}
-              autoComplete="email"
-            />
-          </div>
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Sending...' : 'Send Reset Link'}
-          </button>
-        </form>
-        <p className="auth-toggle">
-          Remembered your password?{' '}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => onNavigate('login')}
-          >
-            Back to login
-          </button>
-        </p>
-      </div>
-    </div>
+    <AuthLayout title="Forgot Password">
+      {error && <div className="error-message" role="alert">{error}</div>}
+      {message && <div className="info-message" role="status">{message}</div>}
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label htmlFor="forgot-email">Email</label>
+          <input
+            id="forgot-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            disabled={loading}
+            autoComplete="email"
+          />
+        </div>
+        <button type="submit" className="btn-primary" disabled={loading}>
+          {loading ? 'Sending...' : 'Send Reset Link'}
+        </button>
+      </form>
+      <p className="auth-toggle">
+        Remembered your password?{' '}
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => onNavigate('login')}
+        >
+          Back to login
+        </button>
+      </p>
+    </AuthLayout>
   );
 }
 

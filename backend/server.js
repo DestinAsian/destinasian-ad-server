@@ -44,6 +44,7 @@ const accountRoutes = require('./routes/accounts');
 const inventoryRoutes = require('./routes/inventories');
 const serveRoutes = require('./routes/serve');
 const userRoutes = require('./routes/users');
+const mediaLibraryRoutes = require('./routes/mediaLibrary');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/accounts', accountRoutes);
@@ -53,6 +54,7 @@ app.use('/api/ad-units', adUnitRoutes);
 app.use('/api/tracking', trackingRoutes);
 app.use('/api/serve', serveRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/media-library', mediaLibraryRoutes);
 
 // Root endpoint
 app.get('/', (req, res) => {

@@ -14,6 +14,7 @@ const {
 const { isCampaignDeliverable } = require('../services/deliveryEligibilityService');
 const { assignCrmAdIdToAdUnit } = require('../utils/crmAdIdAssignment');
 const { applySession, runAtomicMutation } = require('../services/transactionService');
+const { guardMediaUsage } = require('../services/mediaLibraryService');
 const { pickFields, adUnitUpdateFields, duplicateKeyMessage } = require('../utils/mutationPayload');
 const { resolveServingInventory } = require('../services/servingInventoryService');
 const { getLegacyServingAccountId } = require('../config/stagingPublicAds');
@@ -382,7 +383,10 @@ exports.linkCreatedAdUnitToCampaign = linkCreatedAdUnitToCampaign;
 
 exports.createAdUnit = async (req, res) => {
   try {
-    const { name, description, campaign, imageUrl, htmlCreative, iframeUrl, clickUrl, width, aspectRatio } = req.body;
+    const { name, description, campaign, imageUrl, altText, htmlCreative, iframeUrl, clickUrl, width, aspectRatio } = req.body;
+    if (altText !== undefined && typeof altText !== 'string') {
+      return res.status(400).json({ error: 'Alt text must be text.' });
+    }
     const dateValidation = validateDateWindowForCreate(req.body);
     if (!dateValidation.valid) {
       return res.status(dateValidation.statusCode).json({ error: dateValidation.error });
@@ -447,6 +451,7 @@ exports.createAdUnit = async (req, res) => {
         endDate: dateValidation.endDate,
         adCode,
         imageUrl,
+        altText,
         htmlCreative,
         iframeUrl,
         clickUrl,
@@ -454,6 +459,7 @@ exports.createAdUnit = async (req, res) => {
         aspectRatio
       });
       await assignCrmAdIdToAdUnit(adUnit, { campaignDoc, session });
+      await guardMediaUsage({ account: req.user.accountId, imageUrl: adUnit.imageUrl, session });
       await adUnit.save({ session });
 
       const campaignLinked = await linkCreatedAdUnitToCampaign({
@@ -664,6 +670,9 @@ exports.updateAdUnit = async (req, res) => {
     }
 
     const updatePayload = pickFields(req.body, adUnitUpdateFields);
+    if (updatePayload.altText !== undefined && typeof updatePayload.altText !== 'string') {
+      return res.status(400).json({ error: 'Alt text must be text.' });
+    }
     const previousInventoryId = adUnit.inventory;
     const previousCampaignId = adUnit.campaign;
     const hasInventoryInput = [
@@ -771,6 +780,9 @@ exports.updateAdUnit = async (req, res) => {
         });
       }
       await adUnit.validate();
+      if (adUnit.isModified('imageUrl')) {
+        await guardMediaUsage({ account: req.user.accountId, imageUrl: adUnit.imageUrl, session });
+      }
       const saved = await AdUnit.updateOne(
         scopedRevisionFilter(adUnit, { account: req.user.accountId, campaign: previousCampaignId }),
         adUnit.getChanges(),

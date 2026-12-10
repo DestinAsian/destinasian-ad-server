@@ -1,5 +1,9 @@
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import { adUnitAPI, inventoryAPI } from "../services/api";
+import { getApiErrorMessage } from "../utils/apiError";
+import { isFileDrag, mediaImageAccept, readBannerImage, uploadBannerImage } from "../utils/mediaUpload";
+import AdUnitChannelDialog from "./AdUnitChannelDialog";
+import MediaLibrary from "./MediaLibrary";
 import UiIcon from "./UiIcon";
 import { sortSelectedFirst } from "../utils/listOrdering";
 
@@ -20,32 +24,51 @@ const getRecommendedStartDate = () => {
   return formatToLocalDateTime(recommended);
 };
 
-const STATIC_IMAGE_MAX_BYTES = 1 * 1024 * 1024;
-const GIF_MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-const ALLOWED_IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif"];
+const getInitialFormData = (adUnit) => {
+  const inventoryIds = (Array.isArray(adUnit?.inventories) ? adUnit.inventories : [])
+    .map((inventory) => inventory?._id || inventory)
+    .filter(Boolean);
+  const fallbackInventory = adUnit?.inventory?._id || adUnit?.inventory;
 
-const getFileExtension = (fileName = "") => {
-  const dotIndex = fileName.lastIndexOf(".");
-  return dotIndex >= 0 ? fileName.slice(dotIndex).toLowerCase() : "";
+  return {
+    name: adUnit?.name || "",
+    inventoryIds: inventoryIds.length || !fallbackInventory ? inventoryIds : [fallbackInventory],
+    startDate: adUnit ? formatToLocalDateTime(adUnit.startDate) : getRecommendedStartDate(),
+    endDate: formatToLocalDateTime(adUnit?.endDate),
+    imageUrl: adUnit?.imageUrl || "",
+    clickUrl: adUnit?.clickUrl || "",
+    altText: adUnit?.altText ?? "",
+  };
 };
 
 function AdUnitForm({
   adUnit,
-  submitting,
+  submitting: saving,
+  deleting = false,
+  disabled = false,
   campaign,
   saveRevision = 0,
+  standalone = false,
+  fixedFooter = false,
+  useMediaLibrary = false,
+  showAltText = false,
+  channelPickerLabel = "Ad Channels *",
+  imageControls,
+  children,
+  onDraftStatusChange,
   onSubmit,
   onCancel,
+  onDelete,
 }) {
-  const [formData, setFormData] = useState({
-    name: "",
-    inventoryIds: [],
-    startDate: "",
-    endDate: "",
-    imageUrl: "",
-    clickUrl: "",
-  });
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [mediaFeedback, setMediaFeedback] = useState("");
+  const mediaRequestRef = useRef(null);
+  const uploadInputRef = useRef(null);
+  const libraryButtonRef = useRef(null);
+  const focusLibraryButton = useRef(false);
+  const submitting = saving || deleting || disabled || isUploadingMedia;
+  const [baseline, setBaseline] = useState(() => getInitialFormData(adUnit));
+  const [formData, setFormData] = useState(baseline);
   const [errors, setErrors] = useState({});
   const [imagePreview, setImagePreview] = useState(null);
   const [imageError, setImageError] = useState(null);
@@ -53,9 +76,8 @@ function AdUnitForm({
   const [inventories, setInventories] = useState([]);
   const [inventoryError, setInventoryError] = useState(null);
   const [inventoryLoading, setInventoryLoading] = useState(true);
+  const [channelDialogMode, setChannelDialogMode] = useState(null);
   const [isBannerLibraryOpen, setIsBannerLibraryOpen] = useState(false);
-  const [initialStartDateValue, setInitialStartDateValue] = useState("");
-  const [initialEndDateValue, setInitialEndDateValue] = useState("");
   const [startDateTouched, setStartDateTouched] = useState(false);
   const [inventorySearchQuery, setInventorySearchQuery] = useState("");
   const [bannerLibrary, setBannerLibrary] = useState([]);
@@ -63,50 +85,47 @@ function AdUnitForm({
   const [bannerLibraryError, setBannerLibraryError] = useState(null);
   const [bannerLibrarySearch, setBannerLibrarySearch] = useState("");
   const bannerLibraryRequestRef = useRef(null);
-  const [inventoryOrdering, setInventoryOrdering] = useState([]);
+  const { inventoryIds: inventoryOrdering, startDate: initialStartDateValue, endDate: initialEndDateValue } = baseline;
+  const hasUnsavedChanges = Object.keys(baseline).some((key) => (
+    key === "inventoryIds"
+      ? JSON.stringify(formData.inventoryIds) !== JSON.stringify(inventoryOrdering)
+      : formData[key] !== baseline[key]
+  ));
 
   useEffect(() => {
-    if (adUnit) {
-      const formattedStart = formatToLocalDateTime(adUnit.startDate);
-      const multiInventories = Array.isArray(adUnit.inventories)
-        ? adUnit.inventories
-            .map((inventory) => inventory?._id || inventory)
-            .filter(Boolean)
-        : [];
-      const fallbackInventory = adUnit.inventory?._id || adUnit.inventory;
+    onDraftStatusChange?.({ dirty: hasUnsavedChanges, saving: Boolean(submitting) });
+  }, [onDraftStatusChange, hasUnsavedChanges, submitting]);
 
-      setFormData({
-        name: adUnit.name || "",
-        inventoryIds:
-          multiInventories.length > 0
-            ? multiInventories
-            : fallbackInventory
-              ? [fallbackInventory]
-              : [],
-        startDate: formattedStart,
-        endDate: formatToLocalDateTime(adUnit.endDate),
-        imageUrl: adUnit.imageUrl || "",
-        clickUrl: adUnit.clickUrl || "",
-      });
-      setInitialStartDateValue(formattedStart);
-      setInitialEndDateValue(formatToLocalDateTime(adUnit.endDate));
-      setImagePreview(adUnit.imageUrl || null);
-      setInventoryOrdering(multiInventories.length > 0 ? multiInventories : fallbackInventory ? [fallbackInventory] : []);
-    } else {
-      const defaultStartDate = getRecommendedStartDate();
-      setFormData({
-        name: "",
-        inventoryIds: [],
-        startDate: defaultStartDate,
-        endDate: "",
-        imageUrl: "",
-        clickUrl: "",
-      });
-      setInitialStartDateValue(defaultStartDate);
-      setImagePreview(null);
-      setInventoryOrdering([]);
-    }
+  useEffect(() => () => onDraftStatusChange?.({ dirty: false, saving: false }), [onDraftStatusChange]);
+
+  useEffect(() => {
+    if (!useMediaLibrary) return undefined;
+
+    const preventFileNavigation = (event) => {
+      if (event.defaultPrevented || !isFileDrag(event.dataTransfer)) return;
+      event.preventDefault();
+      if (event.type === "dragover") event.dataTransfer.dropEffect = "none";
+    };
+
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    return () => {
+      window.removeEventListener("dragover", preventFileNavigation);
+      window.removeEventListener("drop", preventFileNavigation);
+    };
+  }, [useMediaLibrary]);
+
+  useEffect(() => {
+    const nextFormData = getInitialFormData(adUnit);
+    setBaseline(nextFormData);
+    setFormData(nextFormData);
+    setImagePreview(nextFormData.imageUrl || null);
     setIsBannerLibraryOpen(false);
+    setMediaFeedback("");
+    mediaRequestRef.current?.abort();
+    mediaRequestRef.current = null;
+    setIsUploadingMedia(false);
+    setChannelDialogMode(null);
     setInventorySearchQuery("");
     if (bannerLibraryRequestRef.current) {
       bannerLibraryRequestRef.current.abort();
@@ -119,6 +138,7 @@ function AdUnitForm({
     setStartDateTouched(false);
     setErrors({});
     setImageError(null);
+    setIsImageDragActive(false);
     // Only a new editor or an acknowledged save establishes a new baseline.
     // A background refresh of the parent must not discard a dirty draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,11 +165,19 @@ function AdUnitForm({
   }, []);
 
   useEffect(() => () => {
+    mediaRequestRef.current?.abort();
     if (bannerLibraryRequestRef.current) {
       bannerLibraryRequestRef.current.abort();
       bannerLibraryRequestRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    if (!submitting && focusLibraryButton.current) {
+      focusLibraryButton.current = false;
+      libraryButtonRef.current?.focus();
+    }
+  }, [submitting]);
 
   const loadBannerLibrary = async () => {
     if (bannerLibraryRequestRef.current) return;
@@ -178,26 +206,26 @@ function AdUnitForm({
 
   const openBannerLibrary = () => {
     setIsBannerLibraryOpen(true);
-    if (bannerLibraryStatus === "idle") {
+    if (!useMediaLibrary && bannerLibraryStatus === "idle") {
       loadBannerLibrary();
     }
   };
 
   const isEditingAdUnit = Boolean(adUnit);
   const isEditingActiveAdUnit = Boolean(adUnit && adUnit.status === "active");
+  const confirmChannelsBeforeSave = standalone && !isEditingAdUnit;
 
-  const validateForm = () => {
+  const validateForm = ({ inventoryIds = formData.inventoryIds, requireChannel = true } = {}) => {
     const newErrors = {};
     const now = new Date();
     const oldStartCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
     if (!formData.name.trim()) {
-      newErrors.name = "Banner ad name is required";
+      newErrors.name = "Banner Ad name is required";
     }
 
     if (
-      !isEditingAdUnit &&
-      (!Array.isArray(formData.inventoryIds) || formData.inventoryIds.length === 0)
+      !isEditingAdUnit && requireChannel && inventoryIds.length === 0
     ) {
       newErrors.inventoryIds = "At least one ad channel is required";
     }
@@ -228,7 +256,7 @@ function AdUnitForm({
         startDateChanged
       ) {
         newErrors.startDate =
-          "Active ad units cannot change start date. Pause the ad unit first.";
+          "Pause the Banner Ad before changing its start date.";
       }
     }
 
@@ -373,84 +401,93 @@ function AdUnitForm({
     }
   };
 
-  const processImageFile = (file, resetInput) => {
+  const uploadMediaImage = async (file) => {
+    if (mediaRequestRef.current || submitting) return;
+    const controller = new AbortController();
+    mediaRequestRef.current = controller;
+    setIsUploadingMedia(true);
     setImageError(null);
+    setMediaFeedback("");
 
+    try {
+      const uploaded = await uploadBannerImage(file, controller.signal);
+      if (!uploaded) return;
+      applyImageSelection(uploaded.imageUrl);
+      focusLibraryButton.current = true;
+      setIsBannerLibraryOpen(false);
+      setMediaFeedback("Image saved to Media Library.");
+    } catch (error) {
+      if (!controller.signal.aborted) setImageError(getApiErrorMessage(error, "Unable to load the image."));
+    } finally {
+      if (mediaRequestRef.current === controller) {
+        mediaRequestRef.current = null;
+        setIsUploadingMedia(false);
+      }
+    }
+  };
+
+  const selectMediaAsset = (imageUrl) => {
+    applyImageSelection(imageUrl);
+    setIsBannerLibraryOpen(false);
+    setMediaFeedback("Image selected. Save to update this banner.");
+  };
+
+  const processImageFile = async (file, resetInput) => {
     if (!file) return;
+    setImageError(null);
+    setMediaFeedback("");
 
-    const fileExtension = getFileExtension(file.name);
-    const isAllowedType = ALLOWED_IMAGE_TYPES.includes(file.type);
-    const isAllowedExtension = ALLOWED_IMAGE_EXTENSIONS.includes(fileExtension);
-
-    if (!isAllowedType && !isAllowedExtension) {
-      setImageError("Only PNG, JPG, JPEG, WebP, and GIF files are allowed.");
+    try {
+      if (useMediaLibrary) {
+        await uploadMediaImage(file);
+      } else {
+        applyImageSelection(await readBannerImage(file));
+      }
+    } catch (error) {
+      setImageError(error.message);
+    } finally {
       if (resetInput) resetInput();
-      return;
     }
-
-    const isGif = file.type === "image/gif" || fileExtension === ".gif";
-    const maxFileSize = isGif ? GIF_MAX_BYTES : STATIC_IMAGE_MAX_BYTES;
-    if (file.size > maxFileSize) {
-      const fileSizeMB = (file.size / 1024 / 1024).toFixed(1);
-      setImageError(
-        isGif
-          ? `GIF files must be 10MB or smaller. Your file is ${fileSizeMB}MB.`
-          : `PNG, JPG, JPEG, and WebP files must be 1MB or smaller. Your file is ${fileSizeMB}MB.`,
-      );
-      if (resetInput) resetInput();
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        if (img.width === img.height) {
-          applyImageSelection(event.target.result);
-        } else {
-          setImageError(
-            `Image must be 1:1 (square). Your image is ${img.width}x${img.height}. Please crop it to a square.`,
-          );
-          if (resetInput) resetInput();
-        }
-      };
-      img.onerror = () => {
-        setImageError("Failed to load image. Please try another image.");
-        if (resetInput) resetInput();
-      };
-      img.src = event.target.result;
-    };
-    reader.onerror = () => {
-      setImageError("Failed to read image file");
-      if (resetInput) resetInput();
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleImageUpload = (e) => {
-    processImageFile(e.target.files[0], () => {
-      e.target.value = "";
+    const input = e.target;
+    processImageFile(input.files[0], () => {
+      input.value = "";
     });
   };
 
   const handleImageDragOver = (event) => {
+    if (!isFileDrag(event.dataTransfer)) return;
     event.preventDefault();
-    if (!submitting) {
-      setIsImageDragActive(true);
-    }
+    const canDrop = !submitting && !mediaRequestRef.current;
+    event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+    setIsImageDragActive(canDrop);
   };
 
-  const handleImageDragLeave = () => {
-    setIsImageDragActive(false);
+  const handleImageDragLeave = (event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setIsImageDragActive(false);
   };
 
   const handleImageDrop = (event) => {
+    if (!isFileDrag(event.dataTransfer)) return;
     event.preventDefault();
     setIsImageDragActive(false);
 
-    if (submitting) return;
+    if (submitting || mediaRequestRef.current) return;
+    const files = event.dataTransfer.files;
+    if (useMediaLibrary && files.length > 1) {
+      setMediaFeedback("");
+      setImageError("Drop one image at a time.");
+      return;
+    }
+    processImageFile(files[0]);
+  };
 
-    processImageFile(event.dataTransfer.files[0]);
+  const imageDropHandlers = {
+    onDragOver: handleImageDragOver,
+    onDragLeave: handleImageDragLeave,
+    onDrop: handleImageDrop,
   };
 
   const removeImage = () => {
@@ -460,34 +497,52 @@ function AdUnitForm({
     }));
     setImagePreview(null);
     setImageError(null);
+    setMediaFeedback("");
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (validateForm()) {
-      const normalizedInventoryIds = [...new Set(formData.inventoryIds)];
-      const submitData = {
-        name: formData.name,
-        imageUrl: formData.imageUrl,
-        clickUrl: formData.clickUrl,
-      };
-      if (!isEditingAdUnit || JSON.stringify(normalizedInventoryIds) !== JSON.stringify(inventoryOrdering)) {
-        submitData.inventoryIds = normalizedInventoryIds;
-      }
-      if (!isEditingAdUnit || formData.endDate !== initialEndDateValue) {
-        submitData.endDate = new Date(formData.endDate).toISOString();
-      }
-      if (adUnit?.updatedAt) submitData._expectedUpdatedAt = adUnit.updatedAt;
+    if (submitting || mediaRequestRef.current || channelDialogMode) return;
 
-      if (
-        !isEditingAdUnit ||
-        (startDateTouched && formData.startDate !== initialStartDateValue)
-      ) {
-        submitData.startDate = formData.startDate
-          ? new Date(formData.startDate).toISOString()
-          : "";
-      }
-      onSubmit(submitData);
+    const form = e.currentTarget;
+    if (validateForm({ requireChannel: !confirmChannelsBeforeSave })) {
+      if (confirmChannelsBeforeSave) setChannelDialogMode("save");
+      else submitAdUnit(formData.inventoryIds);
+    } else if (standalone) {
+      window.requestAnimationFrame(() => {
+        form?.querySelector(".form-group .error-message")?.scrollIntoView?.({ block: "center" });
+      });
+    }
+  };
+
+  const submitAdUnit = (inventoryIds) => {
+    const normalizedInventoryIds = [...new Set(inventoryIds)];
+    const submitData = {
+      name: formData.name,
+      imageUrl: formData.imageUrl,
+      clickUrl: formData.clickUrl,
+    };
+    if (showAltText && formData.altText.trim() !== (adUnit?.altText ?? "")) {
+      submitData.altText = formData.altText.trim();
+    }
+    if (!isEditingAdUnit || JSON.stringify(normalizedInventoryIds) !== JSON.stringify(inventoryOrdering)) {
+      submitData.inventoryIds = normalizedInventoryIds;
+    }
+    if (!isEditingAdUnit || formData.endDate !== initialEndDateValue) {
+      submitData.endDate = new Date(formData.endDate).toISOString();
+    }
+    if (adUnit?.updatedAt) submitData._expectedUpdatedAt = adUnit.updatedAt;
+    if (!isEditingAdUnit || (startDateTouched && formData.startDate !== initialStartDateValue)) {
+      submitData.startDate = formData.startDate ? new Date(formData.startDate).toISOString() : "";
+    }
+    onSubmit(submitData);
+  };
+
+  const confirmChannels = (inventoryIds) => {
+    setFormData((draft) => ({ ...draft, inventoryIds }));
+    setChannelDialogMode(null);
+    if (channelDialogMode === "save" && validateForm({ inventoryIds })) {
+      submitAdUnit(inventoryIds);
     }
   };
 
@@ -638,12 +693,136 @@ function AdUnitForm({
     </div>
   );
 
+  const libraryButton = (
+    <button
+      type="button"
+      className="btn btn-secondary btn-sm banner-library-open-button"
+      ref={libraryButtonRef}
+      onClick={() => {
+        if (isBannerLibraryOpen) {
+          setIsBannerLibraryOpen(false);
+        } else {
+          openBannerLibrary();
+        }
+      }}
+      disabled={submitting}
+      aria-expanded={isBannerLibraryOpen}
+      aria-haspopup={useMediaLibrary ? "dialog" : undefined}
+      aria-controls={useMediaLibrary ? undefined : "banner-library-inline"}
+    >
+      {useMediaLibrary && <UiIcon name="images" />}
+      {useMediaLibrary ? "Media Library" : isBannerLibraryOpen ? "Hide Library" : "Banner Library"}
+    </button>
+  );
+
+  const imageField = (
+    <div className="form-group ad-unit-image-field">
+      <label htmlFor="image">Ad Image (1:1 Square) *</label>
+      <div className="image-upload-container">
+        {!standalone && <div className="image-upload-actions">{libraryButton}</div>}
+        {imagePreview ? (
+          <div className="image-preview" {...(useMediaLibrary ? imageDropHandlers : {})}>
+            <img src={imagePreview} alt="Ad preview" draggable={useMediaLibrary ? false : undefined} />
+            {useMediaLibrary && isImageDragActive && !submitting && (
+              <span className="image-preview-drop-hint" aria-hidden="true">Drop image to replace</span>
+            )}
+            <button
+              type="button"
+              className="btn-remove-image"
+              onClick={removeImage}
+              disabled={submitting}
+            >
+              <UiIcon name="close" size={14} />
+              <span>Remove</span>
+            </button>
+          </div>
+        ) : (
+          <label
+            htmlFor="image"
+            className={`image-upload-box${isImageDragActive ? " is-drag-active" : ""}`}
+            {...imageDropHandlers}
+          >
+            <div className="upload-icon"><UiIcon name="image" size={28} /></div>
+            <div className="upload-text">Drag and drop image here, or click to upload</div>
+            <div className="upload-hint">PNG, JPG, WebP up to 1MB. GIF up to 10MB.</div>
+          </label>
+        )}
+        <input
+          ref={uploadInputRef}
+          type="file"
+          id="image"
+          accept={mediaImageAccept}
+          onChange={handleImageUpload}
+          disabled={submitting}
+          className={standalone ? "new-ad-file-input" : undefined}
+          style={standalone ? undefined : { display: "none" }}
+        />
+        {imageControls}
+        {standalone && (
+          <div className="image-upload-actions">
+            {useMediaLibrary && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => uploadInputRef.current?.click()}>
+                <UiIcon name="upload" />
+                Upload Image
+              </button>
+            )}
+            {libraryButton}
+          </div>
+        )}
+      </div>
+      {isUploadingMedia && <p role="status">Saving image to Media Library…</p>}
+      {mediaFeedback && <p role="status">{mediaFeedback}</p>}
+      {imageError && <span className="error-message" role="alert">{imageError}</span>}
+      {errors.imageUrl && (
+        <span className="error-message">{errors.imageUrl}</span>
+      )}
+    </div>
+  );
+
+  const destinationField = (
+    <div className="form-group ad-unit-url-field">
+      <label htmlFor="clickUrl">Click-Through URL *</label>
+      <input
+        type="url"
+        id="clickUrl"
+        name="clickUrl"
+        value={formData.clickUrl}
+        onChange={handleChange}
+        placeholder="e.g., https://example.com"
+        className={errors.clickUrl ? "error" : ""}
+      />
+      {errors.clickUrl && (
+        <span className="error-message">{errors.clickUrl}</span>
+      )}
+    </div>
+  );
+
+  const libraryPanel = isBannerLibraryOpen && !useMediaLibrary && (
+    <div id="banner-library-inline" className="banner-library-inline form-group form-full-width">{bannerLibraryContent}</div>
+  );
+
+  const selectedChannelNames = standalone
+    ? inventories.filter((channel) => formData.inventoryIds.includes(String(channel._id))).map((channel) => channel.name).join(", ")
+    : "";
+  const channelPickerSummary = (
+    <>
+      <span className="new-ad-channel-label">{channelPickerLabel}</span>
+      <span className="new-ad-channel-control">
+        <span className="new-ad-channel-summary">{selectedChannelNames || inventorySummaryLabel}</span>
+        <UiIcon name="chevron-down" size={16} />
+      </span>
+    </>
+  );
+
   return (
     <>
     <form onSubmit={handleSubmit} className="ad-unit-form">
       <fieldset disabled={submitting} style={{ display: "contents" }}>
-      <div className="form-group form-full-width">
-        <label htmlFor="name">Ad Unit Name *</label>
+      {standalone && imageField}
+      {standalone && libraryPanel}
+
+      <div className="form-group form-full-width ad-unit-name-field">
+        <label htmlFor="name">Banner Ad Name *</label>
         <input
           type="text"
           id="name"
@@ -656,7 +835,7 @@ function AdUnitForm({
         {errors.name && <span className="error-message">{errors.name}</span>}
       </div>
 
-      <div className="form-row">
+      <div className="form-row ad-unit-date-fields">
         <div className="form-group">
           <label htmlFor="startDate">Start Date & Time *</label>
           <input
@@ -690,110 +869,52 @@ function AdUnitForm({
         </div>
       </div>
 
-      <div className="form-row">
-        <div className="form-group ad-unit-image-field">
-          <label htmlFor="image">Ad Image (1:1 Square) *</label>
-          <div className="image-upload-container">
-            <div className="image-upload-actions">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm banner-library-open-button"
-                onClick={() => {
-                  if (isBannerLibraryOpen) {
-                    setIsBannerLibraryOpen(false);
-                  } else {
-                    openBannerLibrary();
-                  }
-                }}
-                disabled={submitting}
-                aria-expanded={isBannerLibraryOpen}
-                aria-controls="banner-library-inline"
-              >
-                {isBannerLibraryOpen ? "Hide Library" : "Banner Library"}
-              </button>
-            </div>
-            {imagePreview ? (
-              <div className="image-preview">
-                <img src={imagePreview} alt="Ad preview" />
-                <button
-                  type="button"
-                  className="btn-remove-image"
-                  onClick={removeImage}
-                  disabled={submitting}
-                >
-                  <UiIcon name="close" size={14} />
-                  <span>Remove</span>
-                </button>
-              </div>
-            ) : (
-              <label
-                htmlFor="image"
-                className={`image-upload-box${isImageDragActive ? " is-drag-active" : ""}`}
-                onDragOver={handleImageDragOver}
-                onDragLeave={handleImageDragLeave}
-                onDrop={handleImageDrop}
-              >
-                <div className="upload-icon"><UiIcon name="image" size={28} /></div>
-                <div className="upload-text">Drag and drop image here, or click to upload</div>
-                <div className="upload-hint">PNG, JPG, WebP up to 1MB. GIF up to 10MB.</div>
-              </label>
-            )}
-            <input
-              type="file"
-              id="image"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              onChange={handleImageUpload}
-              disabled={submitting}
-              style={{ display: "none" }}
-            />
+      {standalone ? destinationField : (
+        <>
+          <div className="form-row">
+            {imageField}
+            {destinationField}
           </div>
-          {imageError && <span className="error-message">{imageError}</span>}
-          {errors.imageUrl && (
-            <span className="error-message">{errors.imageUrl}</span>
-          )}
-        </div>
+          {libraryPanel}
+        </>
+      )}
 
-        <div className="form-group ad-unit-url-field">
-          <label htmlFor="clickUrl">Click-Through URL *</label>
-          <input
-            type="url"
-            id="clickUrl"
-            name="clickUrl"
-            value={formData.clickUrl}
-            onChange={handleChange}
-            placeholder="e.g., https://example.com"
-            className={errors.clickUrl ? "error" : ""}
-          />
-          {errors.clickUrl && (
-            <span className="error-message">{errors.clickUrl}</span>
-          )}
-        </div>
-      </div>
-
-      {isBannerLibraryOpen && (
-        <div
-          id="banner-library-inline"
-          className="banner-library-inline form-group form-full-width"
-        >
-          {bannerLibraryContent}
+      {showAltText && (
+        <div className="form-group ad-unit-alt-text-field">
+          <label htmlFor="altText">ALT-TEXT</label>
+          <textarea id="altText" name="altText" rows={2} value={formData.altText} onChange={handleChange} />
         </div>
       )}
 
-      <div className="form-group form-full-width">
-        <div className="inventory-selector-panel inventory-selector-summary-panel">
-          <div className="inventory-selector-toggle inventory-selector-toggle-static">
-            <span className="inventory-selector-title-wrap">
-              <span className="inventory-selector-title">Ad Channels *</span>
-              <span className="inventory-selector-summary">
-                {inventorySummaryLabel}
+      <div className="form-group form-full-width ad-unit-channel-field">
+        {standalone ? (
+          <div className="new-ad-channel-picker">
+            <button
+              type="button"
+              className="new-ad-channel-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={channelDialogMode !== null}
+              onClick={() => setChannelDialogMode("field")}
+            >
+              {channelPickerSummary}
+            </button>
+          </div>
+        ) : (
+          <div className="inventory-selector-panel inventory-selector-summary-panel">
+            <div className="inventory-selector-toggle inventory-selector-toggle-static">
+              <span className="inventory-selector-title-wrap">
+                <span className="inventory-selector-title">Ad Channels *</span>
+                <span className="inventory-selector-summary">
+                  {inventorySummaryLabel}
+                </span>
               </span>
-            </span>
-            <span className="inventory-selector-order-note">Selected items are shown first</span>
+              <span className="inventory-selector-order-note">Selected items are shown first</span>
+            </div>
+            <div className="ad-unit-inline-assignment-panel">
+              {inventorySelectorContent}
+            </div>
           </div>
-          <div className="ad-unit-inline-assignment-panel">
-            {inventorySelectorContent}
-          </div>
-        </div>
+        )}
         {inventoryError && (
           <span className="error-message">{inventoryError}</span>
         )}
@@ -802,13 +923,14 @@ function AdUnitForm({
         )}
       </div>
 
-      <div className="form-actions">
+      {children}
+      <div className="form-actions" data-app-fixed-footer={fixedFooter || undefined}>
         <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting
+          {saving
             ? "Saving..."
-            : adUnit
-              ? "Update Ad Unit"
-              : "Create Ad Unit"}
+            : standalone
+              ? "Save"
+              : adUnit ? "Update Banner Ad" : "Create Banner Ad"}
         </button>
         <button
           type="button"
@@ -818,9 +940,28 @@ function AdUnitForm({
         >
           Cancel
         </button>
+        {onDelete && (
+          <button type="button" className="btn banner-edit-delete" onClick={onDelete} disabled={submitting}>
+            {deleting ? "Deleting…" : "Delete Banner Ad"}
+          </button>
+        )}
       </div>
       </fieldset>
     </form>
+    {useMediaLibrary && isBannerLibraryOpen && (
+      <MediaLibrary onSelect={selectMediaAsset} onCancel={() => setIsBannerLibraryOpen(false)} />
+    )}
+    {channelDialogMode && (
+      <AdUnitChannelDialog
+        inventories={inventories}
+        loading={inventoryLoading}
+        error={inventoryError}
+        selectedIds={formData.inventoryIds}
+        requireSelection={channelDialogMode === "save"}
+        onSelect={confirmChannels}
+        onCancel={() => setChannelDialogMode(null)}
+      />
+    )}
     </>
   );
 }

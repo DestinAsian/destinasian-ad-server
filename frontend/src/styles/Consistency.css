@@ -14,36 +14,50 @@
   box-shadow: var(--focus-ring);
 }
 
-.app-topbar {
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-6);
-  backdrop-filter: blur(8px);
-}
-
-.app-search-input,
-.app-nav-button,
-.app-logout-button {
-  min-height: var(--control-height);
-}
-
-.app-nav-button,
-.app-logout-button {
-  padding-inline: var(--space-4);
-  transition:
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.app-nav-button:hover,
-.app-logout-button:hover {
-  transform: none;
-  box-shadow: none;
-}
-
-.app-nav-dropdown-menu {
+.filter-popover {
+  padding: 10px 14px 14px;
+  border: 1px solid #000;
   border-radius: var(--radius-section);
-  box-shadow: var(--shadow-soft);
+  background: var(--bg-popup);
+  color: var(--ink-strong);
+}
+
+.filter-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.filter-popover-close {
+  display: grid;
+  place-items: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink-strong);
+  color: #fff;
+  cursor: pointer;
+}
+
+.filter-popover :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  border: 1px solid #000;
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: var(--ink-strong);
+}
+
+.filter-popover :is(input, select):focus,
+.filter-popover-close:focus-visible {
+  box-shadow: none;
 }
 
 .btn,
@@ -134,6 +148,7 @@
 }
 
 .modal-content {
+  background: var(--bg-popup);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-soft);
 }
@@ -152,6 +167,79 @@
 .modal-body {
   padding-top: var(--space-5);
   padding-bottom: var(--space-5);
+}
+
+.modal-overlay:has(> :is(.editor-panel-modal, .account-share-modal)) {
+  inset-block-start: var(--app-header-bottom, 0px);
+  overflow: hidden;
+}
+
+.modal-overlay > .modal-content:is(.editor-panel-modal, .account-share-modal) {
+  height: 100%;
+  border-block-start: 0;
+  animation-name: fadeIn;
+}
+
+.modal-overlay:has(> .editor-panel-modal) {
+  --editor-panel-footer-height: calc(48px + env(safe-area-inset-bottom));
+  align-items: flex-end;
+  background: rgb(0 0 0 / 18%);
+  backdrop-filter: none;
+}
+
+.modal-overlay:has(> .editor-panel-modal :is(.form-actions, .channels-picker-footer)) {
+  --editor-footer-background-height: calc(var(--editor-panel-footer-height) + 1px);
+  background: linear-gradient(to top, #000 var(--editor-footer-background-height), rgb(0 0 0 / 18%) var(--editor-footer-background-height));
+}
+
+.modal-content.editor-panel-modal {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: min(100%, var(--editor-panel-width));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border: 1px solid #000;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.editor-panel-modal > .modal-header {
+  flex: none;
+  padding: 8px var(--editor-panel-gutter);
+  border: 0;
+}
+
+.editor-panel-modal > .modal-header h2 {
+  font-size: 1.25rem;
+}
+
+.editor-panel-modal .modal-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #000;
+  color: #fff;
+}
+
+.editor-panel-modal .modal-close:hover {
+  background: #333;
+}
+
+.editor-panel-modal > .modal-body {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 560px) {
+  .modal-content.editor-panel-modal {
+    border: 0;
+  }
+
+  .editor-panel-modal > .modal-header {
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
 }
 
 .modal-close:hover {
@@ -271,7 +359,6 @@
 }
 
 /* Cards, tables and data-heavy pages */
-.inventory-page,
 .users-page,
 .account-management {
   padding-left: var(--space-6);
@@ -328,9 +415,7 @@
   transform: none;
 }
 
-.dashboard-filter-options,
-.inventory-filter-menu,
-.app-nav-dropdown-menu {
+.dashboard-filter-options {
   box-shadow: var(--shadow-soft);
 }
 
@@ -381,18 +466,12 @@
   height: var(--control-height-sm);
 }
 
-.inventory-toolbar {
-  gap: var(--space-3);
-}
-
 .inventory-form,
 .inventory-edit-form,
 .users-form-grid {
   gap: var(--space-4);
 }
 
-.inventory-actions,
-.inventory-edit-actions,
 .users-actions,
 .account-card-footer {
   gap: var(--space-2);
@@ -440,7 +519,6 @@ body {
 :where(
   .form-group > label,
   .inventory-field > span,
-  .inventory-toolbar label,
   .account-list-label,
   .share-modal-label,
   .users-owner-action-token label
@@ -494,14 +572,12 @@ body {
   color: var(--ink-muted);
 }
 
-.app-greeting,
 .campaign-table-sort-icon,
 .campaign-table-preview-empty,
 .campaign-item.campaign-item-expanded .campaign-schedule {
   color: var(--ink-muted);
 }
 
-.app-topbar,
 .modal-content,
 .campaigns-section-panel,
 .dashboard-breakdown-panel,
@@ -518,7 +594,6 @@ body {
 
 .campaign-mapping-row,
 .campaign-editor-adunit-row,
-.inventory-item,
 .dashboard-breakdown-row,
 .stat,
 .selectable-checkbox-list,
@@ -604,7 +679,32 @@ body {
 .account-select {
   width: 100%;
   min-width: 0;
-  padding-right: 40px;
+}
+
+@media (forced-colors: none) {
+  :is(.app-account-switcher select, .account-select, .reporting-filter-popover select, .media-gallery-page-size) {
+    appearance: none;
+    padding-inline-end: calc(10px + 2 * var(--space-2));
+    background-image:
+      linear-gradient(45deg, transparent 45%, currentColor 45% 65%, transparent 65%),
+      linear-gradient(135deg, transparent 45%, currentColor 45% 65%, transparent 65%);
+    background-position: right calc(var(--space-2) + 5px) center, right var(--space-2) center;
+    background-repeat: no-repeat;
+    background-size: 5px 5px;
+  }
+
+  :is(.app-account-switcher select, .account-select, .reporting-filter-popover select, .media-gallery-page-size):dir(rtl) {
+    background-position: left var(--space-2) center, left calc(var(--space-2) + 5px) center;
+  }
+}
+
+:is(.dashboard-date-input, .reporting-filter-popover input[type="date"]) {
+  padding-inline-end: var(--space-2);
+}
+
+:is(.dashboard-date-input, .reporting-filter-popover input[type="date"])::-webkit-calendar-picker-indicator {
+  margin-inline: 0;
+  padding: 0;
 }
 
 /* Consistent native-light checkbox treatment across forms and assignment
@@ -921,18 +1021,32 @@ img,
   min-width: 180px;
 }
 
-@media (max-width: 768px) {
-  .app-topbar {
-    padding: var(--space-3) var(--space-4);
-  }
+/* Keep field focus visible without a shadow on the main ad workspace. */
+body:has(.app-shell > :is(.banner-library, .new-ad-page, .inventory-page, .channels-picker, .reporting-page))
+  :is(input:not([type="hidden"], [type="file"]), select, textarea):enabled:is(:hover, :focus),
+.new-ad-channel-trigger:enabled:is(:hover, :focus) > .new-ad-channel-control,
+:is(.new-ad-page, .banner-edit-modal) :is(.image-upload-box, .image-preview):hover,
+:is(.new-ad-page, .banner-edit-modal) .image-upload-container:has(.new-ad-file-input:focus) :is(.image-upload-box, .image-preview) {
+  border-color: #000;
+  border-width: 2px;
+  outline: none;
+  box-shadow: none;
+  transition-property: background-color, color, opacity;
+}
 
+.new-ad-channel-trigger:focus,
+.new-ad-file-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+@media (max-width: 768px) {
   .modal-header,
   .modal-body {
     padding-left: var(--space-4);
     padding-right: var(--space-4);
   }
 
-  .inventory-page,
   .users-page,
   .account-management {
     padding-left: var(--space-4);
@@ -957,51 +1071,5 @@ img,
   .modal-content-fullscreen .share-modal-actions > .btn {
     width: 100%;
     min-width: 0;
-  }
-}
-
-@media (max-width: 1024px) {
-  .app-topbar {
-    gap: 8px 12px;
-    padding: 10px 16px;
-  }
-
-  .app-title-main {
-    font-size: 30px;
-    letter-spacing: -1px;
-  }
-
-  .app-title-sub {
-    margin-top: 3px;
-    font-size: 13px;
-  }
-
-  .app-search-input,
-  .app-nav-button,
-  .app-logout-button {
-    min-height: 40px;
-  }
-
-  .app-nav-button,
-  .app-logout-button {
-    padding-inline: 11px;
-  }
-}
-
-@media (max-width: 900px) {
-  .app-toolbar {
-    gap: 6px;
-    font-size: 0.78rem;
-  }
-
-  .app-greeting {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    max-width: 42%;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.75rem;
   }
 }

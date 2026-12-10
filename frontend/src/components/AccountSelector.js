@@ -1,19 +1,18 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { sortAlphabetically } from '../utils/listOrdering';
 
-function AccountSelector({ filterClassName }) {
-  const selectId = useId();
+function AccountSelector({ switching, onSwitchingChange, disabled, onBeforeSwitch }) {
   const { currentAccount, accounts, selectAccount } = useAuth();
   const { notifyError, notifySuccess } = useToast();
-  const [switchingAccount, setSwitchingAccount] = useState(false);
   const sortedAccounts = useMemo(() => sortAlphabetically(accounts), [accounts]);
 
   const handleSelectAccount = async (accountId) => {
-    if (!accountId || accountId === currentAccount?.id || switchingAccount) return;
+    if (!accountId || accountId === currentAccount?.id || disabled || switching) return;
+    if (onBeforeSwitch && !await onBeforeSwitch()) return;
 
-    setSwitchingAccount(true);
+    onSwitchingChange(true);
     const selectedAccount = accounts.find((account) => account.id === accountId);
     try {
       const result = await selectAccount(accountId);
@@ -25,7 +24,7 @@ function AccountSelector({ filterClassName }) {
     } catch (error) {
       notifyError(error?.message || 'Failed to switch account.');
     } finally {
-      setSwitchingAccount(false);
+      onSwitchingChange(false);
     }
   };
 
@@ -33,38 +32,24 @@ function AccountSelector({ filterClassName }) {
     return null;
   }
 
-  const select = (
-    <select
-      id={selectId}
-      value={currentAccount.id}
-      onChange={(event) => handleSelectAccount(event.target.value)}
-      className={filterClassName ? 'account-select dashboard-filter-select' : 'account-select'}
-      disabled={switchingAccount}
-      aria-busy={switchingAccount}
-    >
-      {sortedAccounts.map((account) => (
-        <option key={account.id} value={account.id}>
-          {account.name}
-        </option>
-      ))}
-    </select>
-  );
-
-  if (filterClassName) {
-    return (
-      <div className={`dashboard-filter-field ${filterClassName}`}>
-        <label htmlFor={selectId} className="account-list-label">Account</label>
-        {select}
-      </div>
-    );
-  }
-
   return (
-    <div className="account-selector">
-      <div className="account-header">
-        <label htmlFor={selectId} className="account-label">Account:</label>
-        <div className="account-dropdown">{select}</div>
-      </div>
+    <div className="app-account-switcher">
+      <select
+        aria-label="Account"
+        value={currentAccount.id}
+        onChange={(event) => handleSelectAccount(event.target.value)}
+        disabled={disabled || switching}
+        aria-busy={switching}
+      >
+        {!sortedAccounts.some((account) => account.id === currentAccount.id) && (
+          <option value={currentAccount.id} disabled>Select an account</option>
+        )}
+        {sortedAccounts.map((account) => (
+          <option key={account.id} value={account.id}>
+            {account.name}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

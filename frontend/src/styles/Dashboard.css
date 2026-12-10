@@ -561,7 +561,6 @@
 }
 
 .modal-content {
-  background: white;
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
   max-width: 500px;
@@ -1650,7 +1649,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(160px, 1fr)) minmax(220px, auto);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   align-items: start;
 }
@@ -1729,7 +1728,6 @@
 
   .dashboard-overview-controls {
     width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -2178,13 +2176,19 @@
 .sidebar,
 .campaigns-section-panel,
 .campaign-stats,
-.ad-unit-card,
-.modal-content {
+.ad-unit-card {
   background: linear-gradient(
     180deg,
     var(--bg-elevated) 0%,
     var(--bg-panel) 100%
   );
+}
+
+.sidebar,
+.campaigns-section-panel,
+.campaign-stats,
+.ad-unit-card,
+.modal-content {
   border: 1px solid var(--line-soft);
   border-radius: 20px;
   box-shadow: var(--shadow-soft);
@@ -3632,14 +3636,6 @@
   .campaigns-page {
     padding: 0;
   }
-
-  .app-toolbar {
-    font-size: 10px;
-
-    .app-greeting {
-      font-size: 10px;
-    }
-  }
 }
 
 /* Full-screen workspace modals keep one predictable scroll container. */
@@ -3849,14 +3845,9 @@
   min-width: 0;
 }
 
-.overview-account-filter {
-  grid-column: -2 / -1;
-}
-
 @media (min-width: 1701px) {
   .dashboard-overview-page .dashboard-overview-controls {
     max-width: 1282px;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 330px);
   }
 }
 
@@ -3912,11 +3903,12 @@
 }
 
 .ad-unit-editor-modal > .modal-body {
+  --ad-unit-editor-gutter: 16px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 16px 0;
+  padding: 16px var(--ad-unit-editor-gutter) 0;
   scroll-padding-bottom: 84px;
 }
 
@@ -3927,10 +3919,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 8px;
-  margin: 0;
-  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line-soft);
-  background: var(--bg-elevated);
+  margin: 0 calc(-1 * var(--ad-unit-editor-gutter));
+  padding: 12px var(--ad-unit-editor-gutter) max(12px, env(safe-area-inset-bottom));
+  background: #000;
 }
 
 .ad-unit-editor-modal .form-actions > .btn {

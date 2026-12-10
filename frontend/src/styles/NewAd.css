@@ -1,0 +1,318 @@
+.app-shell:has(> .new-ad-page) {
+  display: flex;
+  flex-direction: column;
+}
+
+:is(.new-ad-page, .banner-edit-modal) {
+  --new-ad-workspace-width: 720px;
+  --new-ad-field-label-width: 116px;
+  --banner-editor-field-width: clamp(360px, 55svh, 552px);
+  flex: 1;
+}
+
+.new-ad-page .ad-unit-form {
+  width: min(100%, var(--new-ad-workspace-width));
+  margin-inline: auto;
+  padding: clamp(16px, 2.5vw, 32px) clamp(16px, 4vw, 68px) calc(86px + env(safe-area-inset-bottom));
+  border-inline: 1px solid var(--ink-strong);
+  gap: 18px;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-form .form-group {
+  min-width: 0;
+  margin: 0;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-form .form-group > label,
+.new-ad-channel-label {
+  font-size: var(--text-detail);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-form > fieldset > :not(.form-actions) {
+  width: min(100%, var(--banner-editor-field-width));
+  margin-inline: auto;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-image-field > label,
+:is(.new-ad-page, .banner-edit-modal) .new-ad-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:is(.new-ad-page, .banner-edit-modal, .media-library-stage) .image-upload-box,
+:is(.new-ad-page, .banner-edit-modal) .image-preview {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 0;
+  background: #eee;
+}
+
+:is(.new-ad-page, .banner-edit-modal, .media-library-stage) .image-upload-box {
+  padding: 16px;
+  border: 1px dashed #000;
+  text-align: center;
+}
+
+:is(.new-ad-page, .banner-edit-modal, .media-library-stage) .image-upload-box:is(:hover, .is-drag-active) {
+  background: #e4e4e4;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .image-upload-container:has(.new-ad-file-input:focus-visible) :is(.image-upload-box, .image-preview) {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .image-preview {
+  border: 1px solid #000;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .image-preview img {
+  object-fit: contain;
+}
+
+.image-preview-drop-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #fff;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .image-upload-actions {
+  display: grid;
+  gap: var(--space-4);
+  margin: 12px 0 0;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .image-upload-actions .btn {
+  display: inline-flex;
+  justify-self: stretch;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid #000;
+  background: #fff;
+  color: var(--ink-strong);
+}
+
+:is(.new-ad-page, .banner-edit-modal) .image-upload-actions .btn:hover:not(:disabled) {
+  background: #f4f4f4;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .image-upload-actions .ui-icon {
+  flex: none;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-form :is(.ad-unit-name-field, .ad-unit-url-field, .ad-unit-alt-text-field) {
+  display: grid;
+  grid-template-columns: var(--new-ad-field-label-width) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-form :is(.ad-unit-name-field, .ad-unit-url-field) > .error-message {
+  grid-column: 2;
+}
+
+:is(.new-ad-page, .banner-edit-modal) :is(.ad-unit-date-fields, .image-upload-actions) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-inline-start: calc(var(--new-ad-field-label-width) + 12px);
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-form .form-group > :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #888;
+  border-radius: 7px;
+  background: #fafafa;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-alt-text-field > textarea {
+  resize: vertical;
+}
+
+:is(.new-ad-page, .banner-edit-modal) .ad-unit-form .form-group > input.error {
+  border-color: var(--danger-text);
+}
+
+.new-ad-channel-picker {
+  min-width: 0;
+}
+
+.new-ad-channel-trigger {
+  display: grid;
+  grid-template-columns: var(--new-ad-field-label-width) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.new-ad-channel-label {
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.new-ad-channel-control {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 12px;
+  padding-inline: 14px var(--space-2);
+  border: 1px solid #888;
+  border-radius: 7px;
+  background: #fafafa;
+}
+
+.new-ad-channel-summary {
+  min-width: 0;
+  flex: 1;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.new-ad-channel-trigger svg {
+  flex-shrink: 0;
+}
+
+.new-ad-channel-trigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.new-ad-page .form-actions {
+  position: fixed;
+  z-index: 10;
+  bottom: 0;
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 4px 12px calc(4px + env(safe-area-inset-bottom));
+  gap: 14px;
+  background: #000;
+}
+
+:is(.new-ad-page, .banner-edit-modal, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn {
+  position: relative;
+  flex: 0 1 104px;
+  width: auto;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+}
+
+:is(.new-ad-page, .banner-edit-modal, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn:not(:disabled):hover {
+  background: #222;
+}
+
+:is(.new-ad-page, .banner-edit-modal, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn + .btn::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: calc(50% - 5px);
+  width: 1px;
+  height: 10px;
+  background: #aaa;
+  transform: skewX(-18deg);
+}
+
+@media (max-height: 930px), (max-width: 850px) {
+  :is(.new-ad-page, .banner-edit-modal) :is(.ad-unit-date-fields, .image-upload-actions) {
+    padding-inline-start: 0;
+  }
+}
+
+@media (max-width: 767px), (max-width: 900px) and (max-height: 480px) {
+  :is(.new-ad-page, .banner-edit-modal) {
+    --banner-editor-field-width: 480px;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-form {
+    gap: 12px;
+  }
+
+  .new-ad-page .ad-unit-form {
+    padding-block-start: 12px;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .image-upload-box {
+    aspect-ratio: auto;
+    min-height: 112px;
+    padding: 10px;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .image-preview {
+    width: min(100%, 62vw, 40dvh, 240px);
+    margin-inline: auto;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .image-upload-box .upload-icon {
+    margin-bottom: 4px;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .image-upload-box .upload-text {
+    font-size: var(--text-ui);
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .image-upload-box .upload-hint {
+    font-size: var(--text-detail);
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .image-upload-actions {
+    gap: 6px;
+    margin-block-start: 6px;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-form .form-group {
+    gap: 4px;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-date-fields {
+    gap: 10px;
+  }
+}
+
+@media (max-width: 560px) {
+  .new-ad-page .ad-unit-form {
+    border-inline: 0;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-form :is(.ad-unit-name-field, .ad-unit-url-field, .ad-unit-alt-text-field, .ad-unit-date-fields),
+  :is(.new-ad-page, .banner-edit-modal) :is(.image-upload-actions, .new-ad-channel-trigger) {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline-start: 0;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-form :is(.ad-unit-name-field, .ad-unit-url-field) > .error-message {
+    grid-column: 1;
+  }
+}

@@ -1,15 +1,15 @@
 .account-management {
-  max-width: 1200px;
+  max-width: var(--content-max-width);
   margin: 0 auto;
   padding: 24px;
 }
 
 .account-page-header h2 {
   margin: 0 0 6px;
-  font-family: "EB Garamond", serif;
+  font-family: var(--font-heading);
   font-size: 2.35rem;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.15;
   color: var(--ink-strong);
 }
 
@@ -18,13 +18,11 @@
   color: var(--ink-muted);
 }
 
-.account-create-card,
-.account-list-card,
-.account-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--line-soft);
-  border-radius: 18px;
-  box-shadow: var(--shadow-soft);
+.account-management :is(.account-create-card, .account-list-card, .account-card) {
+  background: #fff;
+  border: 1px solid #000;
+  border-radius: 8px;
+  box-shadow: none;
 }
 
 .account-create-card {
@@ -41,53 +39,105 @@
 .account-create-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 10px;
+  max-inline-size: 40rem;
 }
 
-.account-create-form input,
-.edit-input {
+.account-management :is(.account-create-form input, .edit-input) {
   width: 100%;
+  min-height: var(--control-height);
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid var(--line-soft);
+  border: 1px solid #000;
   background: #fff;
 }
 
-.account-create-form input:focus,
-.edit-input:focus {
+.account-management :is(.account-create-form input, .edit-input):enabled:is(:hover, :focus) {
   outline: none;
-  border-color: var(--accent-strong);
-  box-shadow: 0 0 0 2px rgba(140, 184, 193, 0.2);
+  border-width: 2px;
+  padding: 9px 11px;
+  box-shadow: none;
+}
+
+:is(.account-management, .account-share-modal) .btn {
+  width: auto;
+  min-height: var(--control-height-sm);
+  padding: 4px 12px;
+  border: 1px solid #000;
+  border-radius: 8px;
+  background: transparent;
+  color: #000;
+  font-size: var(--text-detail);
+  box-shadow: none;
+}
+
+:is(.account-management, .account-share-modal) .btn:hover:not(:disabled) {
+  background: #f5f5f5;
+}
+
+:is(.account-management, .account-share-modal) .btn-primary {
+  background: #000;
+  color: #fff;
+}
+
+:is(.account-management, .account-share-modal) .btn-primary:hover:not(:disabled) {
+  background: #222;
+  color: #fff;
+}
+
+.account-management .btn-danger {
+  border-color: #b42318;
+  background: #b42318;
+  color: #fff;
+}
+
+.account-management .btn-danger:hover:not(:disabled) {
+  border-color: #941d14;
+  background: #941d14;
+}
+
+:is(.account-management, .account-share-modal) .btn:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.account-management :is(.account-create-form, .edit-form) > .btn {
+  min-height: var(--control-height);
 }
 
 .accounts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 14px;
 }
 
 .account-card {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  container: account-card / inline-size;
+  min-width: 0;
 }
 
 .account-card-header {
   padding: 14px 16px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid #000;
 }
 
 .account-card-header h3 {
   margin: 0;
   color: var(--ink-strong);
   font-size: 1.06rem;
+  overflow-wrap: anywhere;
 }
 
 .account-card-body {
   padding: 14px 16px;
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
 }
 
 .edit-form {
@@ -96,84 +146,68 @@
   gap: 8px;
 }
 
-.btn-save,
-.btn-cancel-edit {
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.btn-save {
-  background: #e6efe8;
-  color: #355444;
-}
-
-.btn-cancel-edit {
-  background: #f4f5f6;
-  color: var(--ink-muted);
+.account-details {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px 14px;
+  margin: 0;
 }
 
 .account-info {
   display: grid;
-  grid-template-columns: 130px 1fr;
-  gap: 10px;
-  margin: 0;
-  font-size: 13px;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
 }
 
 .account-info .label {
   font-weight: 500;
+  font-size: var(--text-compact);
   color: var(--ink-muted);
 }
 
 .account-info .value {
+  margin: 0;
   color: var(--ink-body);
+  font-size: var(--text-detail);
   overflow-wrap: anywhere;
 }
 
 .account-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line-soft);
-}
-
-.account-stats-secondary {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.stat {
-  border: 1px solid var(--line-soft);
-  border-radius: 10px;
+.account-card .stat {
+  border: 1px solid #000;
+  border-radius: 8px;
   padding: 8px;
-  background: rgba(255, 255, 255, 0.72);
+  background: #fff;
   text-align: center;
 }
 
 .stat-label {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-compact);
   color: var(--ink-muted);
   margin-bottom: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .stat-value {
   display: block;
+  font-family: var(--font-ui);
   font-size: 16px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-strong);
 }
 
 .share-section {
-  margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed var(--line-soft);
+  border-top: 1px solid rgb(0 0 0 / 18%);
 }
 
 .share-section h4 {
@@ -190,7 +224,7 @@
 
 .share-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
@@ -204,25 +238,28 @@
 
 .share-level {
   font-size: 12px;
-  color: #1e3c72;
+  color: var(--ink-strong);
   text-transform: lowercase;
-  background: #eef5ff;
-  border-radius: 999px;
+  border: 1px solid #000;
+  border-radius: 8px;
   text-align: center;
   padding: 4px 6px;
 }
 
 .account-card-footer {
   padding: 12px 16px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid #000;
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.account-card-footer .btn-sm {
-  flex: 1 1;
-  min-width: 150px;
+.account-card .account-card-footer > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 4px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .account-list-card .no-accounts {
@@ -286,17 +323,80 @@
   margin-top: 16px;
 }
 
-@media (max-width: 900px) {
-  .account-stats,
-  .account-stats-secondary {
+.modal-content.account-share-modal {
+  width: min(100%, var(--editor-panel-width));
+  border: 1px solid #000;
+  box-shadow: none;
+}
+
+.modal-content.account-share-modal :is(.modal-header, .modal-close, .share-checkbox-list, .share-checkbox-item:is(.selected, :hover)) {
+  border-color: #000;
+  box-shadow: none;
+}
+
+.modal-content.account-share-modal .modal-close {
+  background: #000;
+  color: #fff;
+}
+
+.modal-content.account-share-modal .modal-close:hover {
+  background: #222;
+}
+
+.modal-content.account-share-modal .share-checkbox-list input[type="checkbox"] {
+  border: 1px solid #000;
+  box-shadow: none;
+}
+
+.modal-content.account-share-modal .share-checkbox-list input[type="checkbox"]:checked {
+  background-color: #000;
+}
+
+.modal-content.account-share-modal .share-checkbox-list input[type="checkbox"]:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 2px;
+}
+
+.modal-content.account-share-modal > .modal-body {
+  --account-share-gutter: var(--space-5);
+  padding-inline: var(--account-share-gutter);
+}
+
+.modal-content.account-share-modal .share-checkbox-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal-content.account-share-modal .share-modal-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.modal-content.account-share-modal .share-modal-actions > .btn {
+  min-width: 0;
+}
+
+@container account-card (min-width: 470px) {
+  .account-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container account-card (max-width: 400px) {
+  .edit-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .edit-form .edit-input {
+    grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 768px) {
-  .users-actions .btn-secondary,
-  .users-actions .btn.btn-danger.btn-sm {
-    width: 100%;
+  .modal-content.account-share-modal > .modal-body {
+    --account-share-gutter: var(--space-4);
   }
 
   .accounts-grid {
@@ -307,32 +407,13 @@
     padding: 16px;
   }
 
-  .account-create-form,
-  .edit-form {
+  .account-create-form {
     grid-template-columns: 1fr;
   }
 
-  .account-info {
-    grid-template-columns: 1fr;
-    gap: 4px;
+  .account-create-form > .btn {
+    justify-self: start;
   }
-
-  .account-card-footer {
-    flex-direction: column;
-  }
-
-  .account-card-footer .btn-sm {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .share-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.account-create-form {
-  align-items: end;
 }
 
 .account-create-field {
@@ -346,26 +427,7 @@
 }
 
 @media (max-width: 768px) {
-  .account-card .account-card-footer {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .account-card-footer > .btn-primary {
-    grid-column: 1 / -1;
-  }
-
-  .account-card .account-card-footer .btn {
+  .account-card .account-card-footer > .btn {
     min-height: 40px;
-    padding-inline: 6px;
-  }
-
-  .account-card .account-info {
-    grid-template-columns: minmax(78px, max-content) minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .account-card .account-info .value {
-    overflow-wrap: anywhere;
   }
 }
