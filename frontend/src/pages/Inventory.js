@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { adUnitAPI, inventoryAPI, API_BASE_URL } from "../services/api";
+import BannerDeliveryMarker from "../components/BannerDeliveryMarker";
 import BannerPreview from "../components/BannerPreview";
 import ChannelPicker from "../components/ChannelPicker";
 import Modal from "../components/Modal";
@@ -83,7 +84,9 @@ function ChannelBannerPicker({ banners, selectedIds, onToggle, disabled = false,
                 <span className="inventory-adunit-choice-text">
                   <span className="inventory-adunit-choice-name">{banner.name}</span>
                   <span className="inventory-adunit-choice-meta">CRM Ad ID {banner.crmAdId || "Pending"}</span>
-                  <span className="inventory-adunit-choice-meta">{getBannerDeliveryStatus(banner)}</span>
+                  <span className="inventory-adunit-choice-meta">
+                    <BannerDeliveryMarker status={getBannerDeliveryStatus(banner)} showOtherStatuses />
+                  </span>
                 </span>
                 <input
                   type="checkbox"
@@ -1261,7 +1264,7 @@ function Inventory({
                   {currentBanners.map((banner) => (
                     <div key={banner._id} className="inventory-adunit-line">
                       <strong>{banner.name}</strong>
-                      <span>{getBannerDeliveryStatus(banner)}</span>
+                      <span><BannerDeliveryMarker status={getBannerDeliveryStatus(banner)} showOtherStatuses /></span>
                       <span className="inventory-banner-metric">Impressions {formatMetric(banner.impressions)}</span>
                       <span className="inventory-banner-metric">Clicks {formatMetric(banner.clicks)}</span>
                       <span className="inventory-banner-metric">CTR {(Number(banner.ctr) || 0).toFixed(2)}%</span>

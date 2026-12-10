@@ -285,20 +285,21 @@ function App() {
     setSelectedBanner(id ? { id, accountId: currentAccount?.id, searchOrigin } : null);
   };
 
-  const searchOrigin = (id, scrollTop) => ({
-    id, accountId: currentAccount?.id, page: currentPage, channelId: libraryChannelId, query: headerSearch, scrollTop,
+  const searchOrigin = (id, scrollTop, status) => ({
+    id, accountId: currentAccount?.id, page: currentPage, channelId: libraryChannelId,
+    query: headerSearch, scrollTop, status,
   });
 
-  const openSearchBanner = async (id, scrollTop) => {
+  const openSearchBanner = async (id, scrollTop, status) => {
     if (!await canLeaveForm()) return;
     navigate("bannerLibrary", libraryChannelId);
-    selectLibraryBanner(id, searchOrigin(id, scrollTop));
+    selectLibraryBanner(id, searchOrigin(id, scrollTop, status));
   };
 
-  const openSearchChannel = async (id, scrollTop) => {
+  const openSearchChannel = async (id, scrollTop, status) => {
     if (!await canLeaveForm()) return;
     navigate("inventory");
-    setChannelOpenRequest(searchOrigin(id, scrollTop));
+    setChannelOpenRequest(searchOrigin(id, scrollTop, status));
   };
 
   const resumeSearch = (origin) => {

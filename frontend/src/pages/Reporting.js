@@ -1,8 +1,12 @@
-import React from "react";
+import React, { useState } from "react";
 import { AdUnitPerformance, DailyReportChart, getReportTotals, ReportNotices } from "../components/AdUnitReport";
+import { getBannerDeliveryMarker } from "../components/BannerDeliveryMarker";
+import ReportingBannerPopover from "../components/ReportingBannerPopover";
+import ReportingChannelPopover from "../components/ReportingChannelPopover";
 import ReportingFilters from "../components/ReportingFilters";
 import { useAuth } from "../contexts/AuthContext";
 import useAdUnitReport from "../hooks/useAdUnitReport";
+import { getBannerDeliveryStatusBySchedule } from "../utils/deliveryEligibility";
 import "../styles/Dashboard.css";
 import "../styles/Reporting.css";
 
@@ -37,6 +41,20 @@ function ReportContent({ searchQuery, accountName }) {
     dates, setDates, banners, channels, bannerId, setBannerId, channelId, setChannelId,
     report, loading, optionsLoading, reportError, optionsError, dateError, breakdown, retry,
   } = useAdUnitReport(searchQuery);
+  const [selectedStatus, setSelectedStatus] = useState("");
+  const now = Date.now();
+  const bannerOptions = banners.map((banner) => ({ banner, status: getBannerDeliveryStatusBySchedule(banner, now) }));
+  const statusByBannerId = new Map(bannerOptions.map(({ banner, status }) => [banner._id, status]));
+  const matchesStatus = ({ status }) => !selectedStatus || status === selectedStatus;
+  const statusFilter = {
+    value: selectedStatus,
+    label: getBannerDeliveryMarker(selectedStatus, { includeRunningAndEnded: true }),
+    onToggle: (status) => setSelectedStatus((current) => current === status ? "" : status),
+    onClear: () => setSelectedStatus(""),
+  };
+  const visibleBreakdown = breakdown
+    .map((entry) => ({ ...entry, status: statusByBannerId.get(entry.banner._id) }))
+    .filter(matchesStatus);
 
   const fields = [
     {
@@ -48,12 +66,34 @@ function ReportContent({ searchQuery, accountName }) {
       onChange: (endDate) => setDates((current) => ({ ...current, endDate })),
     },
     {
-      key: "ad-unit", label: "Select Banner Ad", shortLabel: "Banner", value: bannerId,
-      options: banners, allLabel: "All Banner Ads", onChange: setBannerId,
+      key: "ad-unit", label: "Select Banner Ad", shortLabel: "Banner",
+      renderPopover: (popoverProps) => (
+        <ReportingBannerPopover
+          {...popoverProps}
+          options={bannerOptions.filter(matchesStatus)}
+          selectedId={bannerId}
+          statusFilter={statusFilter}
+          loading={optionsLoading}
+          error={optionsError}
+          onSelect={setBannerId}
+          onRetry={retry}
+        />
+      ),
     },
     {
-      key: "channel", label: "Select Channel", shortLabel: "Channel", value: channelId,
-      options: channels, allLabel: "All Ad Channels", onChange: setChannelId,
+      key: "channel", label: "Select Channel", shortLabel: "Channel",
+      renderPopover: (popoverProps) => (
+        <ReportingChannelPopover
+          {...popoverProps}
+          channels={channels}
+          banners={banners}
+          selectedId={channelId}
+          loading={optionsLoading}
+          error={optionsError}
+          onSelect={setChannelId}
+          onRetry={retry}
+        />
+      ),
     },
   ];
   const chartContext = [
@@ -92,7 +132,15 @@ function ReportContent({ searchQuery, accountName }) {
             {!reportError && <DailyReportChart daily={report.daily} loading={loading} options={reportingChartOptions} />}
           </section>
 
-          {hasResults && <AdUnitPerformance optionsLoading={optionsLoading} breakdown={breakdown} bannerId={bannerId} setBannerId={setBannerId} />}
+          {hasResults && (
+            <AdUnitPerformance
+              optionsLoading={optionsLoading}
+              breakdown={visibleBreakdown}
+              bannerId={bannerId}
+              setBannerId={setBannerId}
+              statusFilter={statusFilter}
+            />
+          )}
         </div>
       )}
       <ReportingFilters fields={fields} singleRow />

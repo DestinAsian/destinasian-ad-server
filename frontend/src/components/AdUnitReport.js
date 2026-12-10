@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Bar } from "react-chartjs-2";
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from "chart.js";
+import BannerDeliveryMarker from "./BannerDeliveryMarker";
 import BannerPreview from "./BannerPreview";
 
 ChartJS.register(
@@ -70,32 +71,52 @@ export function DailyReportChart({ daily, loading, options = dailyChartOptions }
   );
 }
 
-export function AdUnitPerformance({ optionsLoading, breakdown, bannerId, setBannerId }) {
+export function AdUnitPerformance({ optionsLoading, breakdown, bannerId, setBannerId, statusFilter }) {
   return (
     <div className="dashboard-breakdown-panel">
       <div className="dashboard-breakdown-header">
         <h3>Banner Ad Performance</h3>
-        {bannerId && <button type="button" className="dashboard-breakdown-reset" onClick={() => setBannerId("")}>View all Banner Ads</button>}
+        <div className="reporting-breakdown-actions">
+          {statusFilter.label && (
+            <button type="button" className="dashboard-breakdown-reset" onClick={statusFilter.onClear}>
+              Clear {statusFilter.label} filter
+            </button>
+          )}
+          {bannerId && <button type="button" className="dashboard-breakdown-reset" onClick={() => setBannerId("")}>View all Banner Ads</button>}
+        </div>
       </div>
       {optionsLoading ? <p className="no-data" role="status">Loading Banner Ads…</p> :
         breakdown.length === 0 ? <p className="no-data">No Banner Ads match the report filters.</p> : (
           <div className="dashboard-breakdown-list">
-            {breakdown.map(({ banner, metrics }) => (
-              <button
+            {breakdown.map(({ banner, metrics, status }) => (
+              <div
                 key={banner._id}
-                type="button"
-                aria-pressed={banner._id === bannerId}
                 className={`dashboard-breakdown-row${banner._id === bannerId ? " is-selected" : ""}`}
-                onClick={() => setBannerId(banner._id)}
               >
                 <span className="dashboard-breakdown-identity">
                   <BannerPreview adUnit={banner} className="dashboard-breakdown-preview" deferUntilVisible />
-                  <span className="dashboard-breakdown-name">{banner.name}</span>
+                  <span className="reporting-banner-caption">
+                    <button
+                      type="button"
+                      className="reporting-banner-select"
+                      aria-pressed={banner._id === bannerId}
+                      aria-describedby={`reporting-impressions-${banner._id} reporting-clicks-${banner._id} reporting-ctr-${banner._id}`}
+                      onClick={() => setBannerId(banner._id)}
+                    >
+                      <span className="dashboard-breakdown-name">{banner.name}</span>
+                    </button>
+                    <BannerDeliveryMarker
+                      status={status}
+                      includeRunningAndEnded
+                      pressed={statusFilter.value === status}
+                      onClick={() => statusFilter.onToggle(status)}
+                    />
+                  </span>
                 </span>
-                <span>Impressions {formatNumber(metrics.impressions)}</span>
-                <span>Clicks {formatNumber(metrics.clicks)}</span>
-                <span>CTR {(Number(metrics.ctr) || 0).toFixed(2)}%</span>
-              </button>
+                <span id={`reporting-impressions-${banner._id}`}>Impressions {formatNumber(metrics.impressions)}</span>
+                <span id={`reporting-clicks-${banner._id}`}>Clicks {formatNumber(metrics.clicks)}</span>
+                <span id={`reporting-ctr-${banner._id}`}>CTR {(Number(metrics.ctr) || 0).toFixed(2)}%</span>
+              </div>
             ))}
           </div>
         )}

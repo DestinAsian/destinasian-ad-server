@@ -139,6 +139,25 @@
   overscroll-behavior: contain;
 }
 
+.app-search-status {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--bg-popup);
+  text-align: end;
+}
+
+.app-search-status button {
+  min-block-size: var(--control-height-sm);
+  padding-inline: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-strong);
+  font-size: var(--text-ui);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .app-search-channels,
 .app-search-banners {
   margin: 0;
@@ -183,31 +202,60 @@
   text-underline-offset: 3px;
 }
 
-.app-search-result {
-  width: 100%;
+.app-search-result-row {
+  position: relative;
   padding-block: 10px;
-  padding-inline: 0;
-  border: 0;
-  background: #fff;
-  text-align: start;
-  cursor: pointer;
-  overflow-wrap: anywhere;
 }
 
-.app-search-result:hover {
+.app-search-result-row:has(.app-search-result:hover) {
   background: #f5f5f5;
 }
 
-.app-search-result :is(.campaign-table-preview, .campaign-table-preview-empty) {
+.app-search-result-row :is(.campaign-table-preview, .campaign-table-preview-empty) {
   width: 62px;
   height: 62px;
 }
 
-.app-search-result-name {
-  display: block;
+.app-search-result-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   min-width: 0;
+}
+
+.app-search-result-name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--ink-body);
   font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.app-search-result::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.app-search-result-row button.banner-delivery-marker {
+  position: relative;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: var(--line-height-ui);
+  cursor: pointer;
+}
+
+.app-search-result-row button.banner-delivery-marker:is(:hover, [aria-pressed="true"]) {
+  color: var(--ink-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .app-search-message {

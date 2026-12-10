@@ -46,6 +46,7 @@ function Modal({
   onClose,
   contentClassName = '',
   fullScreen = true,
+  closeDisabled = false,
   closeOnEscape = true,
   closeOnOverlay = true
 }) {
@@ -138,6 +139,7 @@ function Modal({
             type="button"
             className="modal-close"
             onClick={onClose}
+            disabled={closeDisabled}
             aria-label={`Close ${title}`}
           >
             ×

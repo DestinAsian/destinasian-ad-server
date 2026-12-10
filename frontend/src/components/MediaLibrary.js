@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
+import { useConfirm } from "../contexts/ConfirmContext";
 import { mediaLibraryAPI } from "../services/api";
 import { getApiErrorMessage } from "../utils/apiError";
 import { isFileDrag, mediaImageAccept, readBannerImage } from "../utils/mediaUpload";
@@ -10,6 +11,7 @@ import UiIcon from "./UiIcon";
 
 export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmAction }) {
   const { currentAccount } = useAuth();
+  const confirm = useConfirm();
   const accountId = currentAccount?.id;
   const [{ search, page, pageSize, assetId }, setQuery] = useState({ search: "", page: 1, pageSize: "25" });
   const [result, setResult] = useState({ status: "loading" });
@@ -83,7 +85,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
   }, [onSelect]);
 
   const selectAsset = async (id) => {
-    if (selectionRequest.current) return;
+    if (selectionRequest.current || uploadRequest.current) return;
     const controller = new AbortController();
     selectionRequest.current = controller;
     setSelecting(true);
@@ -103,15 +105,17 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
   };
 
   const cancel = () => {
+    if (uploading) return;
     selectionRequest.current?.abort();
     onCancel();
   };
 
   const readImage = async (file) => {
-    if (!file || uploadRequest.current || !accountId) return;
+    if (!file || uploadRequest.current || selectionRequest.current || !accountId) return;
 
     const controller = new AbortController();
     uploadRequest.current = controller;
+    if (onSelect) setSelectionError(null);
     setUpload({ status: "reading" });
     try {
       const imageUrl = await readBannerImage(file);
@@ -128,6 +132,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
       setActiveAsset(null);
       setDeleteNotice("");
       setUpload(null);
+      if (onSelect) scrollToDetailsOnMobile();
     } catch (error) {
       if (!controller.signal.aborted) {
         setUpload({ status: "error", message: getApiErrorMessage(error, "Unable to read image.") });
@@ -163,6 +168,11 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
       const { data: asset } = await mediaLibraryAPI.upload({ ...draftImage, rejectDuplicate: true }, controller.signal);
       if (controller.signal.aborted) return;
 
+      if (onSelect) {
+        onSelect(draftImage.imageUrl, { uploaded: true });
+        return;
+      }
+
       setDraftImage(null);
       setUpload({ status: "saved", asset });
       resetGallery();
@@ -183,7 +193,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
   const handleDragOver = (event) => {
     if (!isFileDrag(event.dataTransfer)) return;
     event.preventDefault();
-    const canDrop = Boolean(accountId && !uploadRequest.current);
+    const canDrop = Boolean(accountId && !uploadRequest.current && !selectionRequest.current);
     event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
     setDragging(canDrop);
   };
@@ -192,7 +202,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
     if (!isFileDrag(event.dataTransfer)) return;
     event.preventDefault();
     setDragging(false);
-    if (uploadRequest.current || !accountId) return;
+    if (uploadRequest.current || selectionRequest.current || !accountId) return;
 
     const files = event.dataTransfer.files;
     if (files.length > 1) {
@@ -214,17 +224,22 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
     ? [uploadedAsset, ...(pageSize === "full" ? listedAssets : listedAssets.slice(0, Number(pageSize) - 1))]
     : listedAssets;
 
-  const showAssetDetails = (asset) => {
-    setDeleteNotice("");
-    setActiveAsset(asset);
+  const scrollToDetailsOnMobile = () => {
     if (window.matchMedia?.("(max-width: 740px)").matches) {
       details.current?.scrollIntoView?.({ block: "start" });
     }
   };
 
+  const showAssetDetails = (asset) => {
+    setDeleteNotice("");
+    if (onSelect) setSelectionError(null);
+    setActiveAsset(asset);
+    scrollToDetailsOnMobile();
+  };
+
   const reportDuplicate = async (asset, signal) => {
     setUpload(null);
-    const preview = await confirmAction({
+    const preview = await (confirmAction ?? confirm)({
       title: "Image already exists",
       message: `This image is already in Media Library as “${asset.name}”.`,
       cancelLabel: "Close",
@@ -251,8 +266,10 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
   const goToPage = (nextPage, nextPageSize = pageSize) => {
     if (nextPage === currentPage && nextPageSize === pageSize) return;
     if (scrollArea.current) scrollArea.current.scrollTop = 0;
-    setUpload(null);
-    setActiveAsset(null);
+    if (!onSelect) {
+      setUpload(null);
+      setActiveAsset(null);
+    }
     setQuery({ search, page: nextPage, pageSize: nextPageSize, assetId });
   };
 
@@ -267,23 +284,73 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
       disabled={busy || !accountId}
       onChange={(event) => {
         if (scrollArea.current) scrollArea.current.scrollTop = 0;
-        setUpload(null);
-        setActiveAsset(null);
+        if (!onSelect) {
+          setUpload(null);
+          setActiveAsset(null);
+        }
         setQuery({ search: event.target.value, page: 1, pageSize });
       }}
     />
+  );
+
+  const uploadControls = (
+    <div className="media-library-actions">
+      {searchControl}
+      <input ref={uploadInput} type="file" accept={mediaImageAccept} onChange={handleUpload} hidden />
+      <button
+        type="button"
+        className="btn btn-primary btn-sm media-library-upload"
+        onClick={() => uploadInput.current?.click()}
+        disabled={!accountId || busy}
+      >
+        <UiIcon name="upload" size={16} />
+        Upload Image
+      </button>
+    </div>
+  );
+
+  const dropHandlers = {
+    onDragOver: handleDragOver,
+    onDragLeave: (event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+    },
+    onDrop: handleDrop,
+  };
+  const dropZone = (
+    <button
+      type="button"
+      className={`image-upload-box${dragging ? " is-drag-active" : ""}`}
+      onClick={() => uploadInput.current?.click()}
+      disabled={!accountId || busy}
+    >
+      <UiIcon name="image" size={28} />
+      <span>Drag and drop an image here, or click to upload</span>
+      <small>PNG, JPG, WebP up to 1 MB. GIF up to 10 MB.</small>
+    </button>
+  );
+  const removeDraftImage = () => {
+    setDraftImage(null);
+    setUpload(null);
+  };
+  const uploadFeedback = (
+    <>
+      {readingImage && <p className="media-library-upload-message" role="status">Reading image…</p>}
+      {upload?.status === "error" && <p className="media-library-upload-message error-message" role="alert">{upload.message}</p>}
+    </>
   );
 
   const gallery = accountId ? (
       <div
         className="media-gallery-scroll"
         ref={scrollArea}
-        onClick={onSelect ? undefined : (event) => {
-          if (!event.target.closest(".banner-gallery-card, button, a")) setActiveAsset(null);
+        onClick={(event) => {
+          if (onSelect && busy) return;
+          if (!event.target.closest(".banner-gallery-card, button, a")) {
+            setActiveAsset(null);
+            if (onSelect) setSelectionError(null);
+          }
         }}
       >
-        {selecting && <p className="media-gallery-status" role="status">Loading selected image…</p>}
-        {selectionError && <p className="media-gallery-status error-message" role="alert">{selectionError}</p>}
         {upload?.status === "saved" && <p className="media-gallery-status" role="status">Image saved to Media Library.</p>}
         {deleteNotice && <p className="media-gallery-status" role="status">{deleteNotice}</p>}
         {result.status === "loading" && !uploadedAsset && <p className="media-gallery-status" role="status">Loading images…</p>}
@@ -298,7 +365,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
             <ul className="banner-library-grid">
               {visibleAssets.map((asset) => (
                 <li key={asset._id}>
-                  <figure className="banner-gallery-card" data-active={!onSelect && activeAsset?._id === asset._id ? "true" : undefined}>
+                  <figure className="banner-gallery-card" data-active={activeAsset?._id === asset._id ? "true" : undefined}>
                     <img
                       className="banner-library-thumbnail"
                       src={asset.externalUrl || mediaLibraryAPI.previewUrl(asset._id)}
@@ -310,23 +377,13 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
                       <button
                         type="button"
                         className="banner-gallery-open"
-                        aria-pressed={onSelect ? undefined : activeAsset?._id === asset._id}
+                        aria-pressed={activeAsset?._id === asset._id}
                         disabled={busy || Boolean(draftImage)}
-                        onClick={onSelect ? () => selectAsset(asset._id) : () => showAssetDetails(asset)}
+                        onClick={() => showAssetDetails(asset)}
                       >
                         {asset.name}
                       </button>
                     </figcaption>
-                    {onSelect && (
-                      <div className="banner-gallery-download">
-                        <BannerDownload
-                          adUnit={{ ...asset, imageUrl: asset.externalUrl, hasImageCreative: true }}
-                          loadCreative={mediaLibraryAPI.getImage}
-                          iconOnly
-                          disabled={selecting}
-                        />
-                      </div>
-                    )}
                   </figure>
                 </li>
               ))}
@@ -365,31 +422,14 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
     return (
       <main className="media-library-page" aria-label="Media Library">
         <aside className="media-library-sidebar" aria-label="Media details">
-          <div className="media-library-actions">
-            {searchControl}
-            <input ref={uploadInput} type="file" accept={mediaImageAccept} onChange={handleUpload} hidden />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm media-library-upload"
-              onClick={() => uploadInput.current?.click()}
-              disabled={!accountId || busy}
-            >
-              <UiIcon name="upload" size={16} />
-              Upload Image
-            </button>
-          </div>
+          {uploadControls}
           <div
             ref={details}
             className="media-library-details"
             data-dragging={dragging || undefined}
-            onDragOver={handleDragOver}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
-            }}
-            onDrop={handleDrop}
+            {...dropHandlers}
           >
-            {readingImage && <p className="media-library-upload-message" role="status">Reading image…</p>}
-            {upload?.status === "error" && <p className="media-library-upload-message error-message" role="alert">{upload.message}</p>}
+            {uploadFeedback}
             {activeAsset ? (
               <MediaAssetDetails
                 key={activeAsset._id}
@@ -404,18 +444,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
                     <img className="media-library-preview-image" src={draftImage.imageUrl} alt={draftImage.name} draggable={false} />
                     <p>{draftImage.name}</p>
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    className={`image-upload-box${dragging ? " is-drag-active" : ""}`}
-                    onClick={() => uploadInput.current?.click()}
-                    disabled={!accountId || busy}
-                  >
-                    <UiIcon name="image" size={28} />
-                    <span>Drag and drop an image here, or click to upload</span>
-                    <small>PNG, JPG, WebP up to 1 MB. GIF up to 10 MB.</small>
-                  </button>
-                )}
+                ) : dropZone}
                 <div className="media-library-asset-actions">
                   <button
                     type="button"
@@ -430,10 +459,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
                       type="button"
                       className="btn btn-secondary btn-sm"
                       disabled={busy}
-                      onClick={() => {
-                        setDraftImage(null);
-                        setUpload(null);
-                      }}
+                      onClick={removeDraftImage}
                     >
                       Remove
                     </button>
@@ -451,6 +477,8 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
     );
   }
 
+  const image = draftImage || activeAsset;
+
   return (
     <Modal
       isOpen
@@ -458,10 +486,70 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
       fullScreen={false}
       contentClassName="editor-panel-modal media-gallery-modal"
       onClose={cancel}
-      headerActions={searchControl}
+      closeDisabled={uploading}
     >
-      {gallery}
-      {pagination}
+      <div className="media-library-picker">
+        <div className="media-library-picker-content">
+          <aside className="media-library-sidebar" aria-label="Media details">
+            {uploadControls}
+            <div
+              ref={details}
+              className="media-library-details"
+              data-dragging={dragging || undefined}
+              {...dropHandlers}
+            >
+              {uploadFeedback}
+              {selectionError && <p className="media-library-upload-message error-message" role="alert">{selectionError}</p>}
+              <div className="media-library-stage">
+                {image ? (
+                  <>
+                    <p className="media-library-picker-image-name">{image.name}</p>
+                    <img
+                      className="media-library-preview-image"
+                      src={draftImage?.imageUrl || activeAsset?.externalUrl || mediaLibraryAPI.previewUrl(image._id)}
+                      alt={image.name}
+                      referrerPolicy="no-referrer"
+                      draggable={false}
+                    />
+                    <div className="media-library-asset-actions">
+                      {draftImage ? (
+                        <>
+                          <button type="button" className="btn btn-primary btn-sm media-library-close" disabled={busy} onClick={saveImage}>
+                            {uploading ? "Saving…" : "Save & Use"}
+                          </button>
+                          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={removeDraftImage}>
+                            Remove
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm media-library-close"
+                            disabled={busy}
+                            onClick={() => selectAsset(activeAsset._id)}
+                          >
+                            {selecting ? "Loading image…" : "Use Image"}
+                          </button>
+                          <BannerDownload
+                            key={activeAsset._id}
+                            adUnit={{ ...activeAsset, imageUrl: activeAsset.externalUrl, hasImageCreative: true }}
+                            loadCreative={mediaLibraryAPI.getImage}
+                            iconOnly
+                            disabled={busy}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </>
+                ) : dropZone}
+              </div>
+            </div>
+          </aside>
+          <div className="media-library-workspace">{gallery}</div>
+        </div>
+        {pagination}
+      </div>
     </Modal>
   );
 }

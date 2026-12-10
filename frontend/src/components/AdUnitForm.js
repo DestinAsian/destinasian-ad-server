@@ -426,10 +426,12 @@ function AdUnitForm({
     }
   };
 
-  const selectMediaAsset = (imageUrl) => {
+  const selectMediaAsset = (imageUrl, { uploaded = false } = {}) => {
     applyImageSelection(imageUrl);
     setIsBannerLibraryOpen(false);
-    setMediaFeedback("Image selected. Save to update this banner.");
+    const feedback = uploaded ? "Image saved to Media Library." : "Image selected.";
+    const action = adUnit?._id ? "update" : "create";
+    setMediaFeedback(`${feedback} Save to ${action} this banner.`);
   };
 
   const processImageFile = async (file, resetInput) => {

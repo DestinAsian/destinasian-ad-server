@@ -6,6 +6,7 @@ import { getApiErrorMessage } from "../utils/apiError";
 import { getBannerDeliveryStatus } from "../utils/deliveryEligibility";
 import AdUnitForm from "./AdUnitForm";
 import { getReportTotals } from "./AdUnitReport";
+import BannerDeliveryMarker from "./BannerDeliveryMarker";
 import BannerDownload from "./BannerDownload";
 import Modal from "./Modal";
 import UiIcon from "./UiIcon";
@@ -185,7 +186,9 @@ export default function BannerEditor({ adUnitId, summary, now, onClose, onDismis
                 <UiIcon name={isActive ? "pause" : "play"} size={20} />
               </button>
               <div className="banner-edit-delivery-info">
-                <span className="banner-status" aria-live="polite">{deliveryStatus}</span>
+                <span className="banner-status" aria-live="polite">
+                  <BannerDeliveryMarker status={deliveryStatus} showOtherStatuses />
+                </span>
                 <span className="banner-edit-crm">CRM Ad ID {banner.crmAdId || "Pending"}</span>
               </div>
               <div className="banner-edit-download">

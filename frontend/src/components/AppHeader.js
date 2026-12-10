@@ -38,6 +38,7 @@ export default function AppHeader({
   const { currentAccount, sessionValidationWarning } = useAuth();
   const [openPanel, setOpenPanel] = useState(null);
   const [searchScroll, setSearchScroll] = useState(null);
+  const [searchStatus, setSearchStatus] = useState("");
   const [isMobile, setIsMobile] = useState(() => window.matchMedia?.(mobileHeaderQuery).matches ?? false);
   const headerRef = useRef(null);
   const searchAreaRef = useRef(null);
@@ -53,11 +54,13 @@ export default function AppHeader({
   useEffect(() => {
     setOpenPanel(null);
     setSearchScroll(null);
+    setSearchStatus("");
   }, [currentPage, currentAccount?.id]);
 
   useEffect(() => {
     if (!searchResume) return;
     setSearchScroll(searchResume);
+    setSearchStatus(searchResume.status ?? "");
     setOpenPanel("search");
     onSearchResumed();
   }, [onSearchResumed, searchResume]);
@@ -182,6 +185,7 @@ export default function AppHeader({
 
   const updateSearchQuery = (value) => {
     setSearchScroll(null);
+    if (!value.trim()) setSearchStatus("");
     onSearchChange(value);
   };
 
@@ -189,7 +193,7 @@ export default function AppHeader({
     searchButtonRef.current?.focus();
     setSearchScroll(null);
     setOpenPanel(null);
-    openResult(id, scrollTop);
+    openResult(id, scrollTop, searchStatus);
   };
 
   const searchControl = (
@@ -239,6 +243,8 @@ export default function AppHeader({
           <HeaderSearchResults
             key={currentAccount.id}
             query={searchQuery}
+            statusFilter={searchStatus}
+            onStatusChange={setSearchStatus}
             initialScrollTop={searchScroll?.query === searchQuery ? searchScroll.scrollTop : null}
             onSelectBanner={(id, scrollTop) => selectSearchResult(onOpenBanner, id, scrollTop)}
             onSelectChannel={(id, scrollTop) => selectSearchResult(onOpenChannel, id, scrollTop)}

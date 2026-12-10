@@ -64,7 +64,7 @@
   border: 1px solid #000;
 }
 
-.reporting-page :is(.dashboard-breakdown-row, .dashboard-breakdown-reset):is(:hover, [aria-pressed="true"]) {
+.reporting-page :is(.dashboard-breakdown-row, .dashboard-breakdown-reset):is(:hover, .is-selected) {
   border-color: #000;
 }
 
@@ -117,8 +117,73 @@
 }
 
 .reporting-page .dashboard-breakdown-row {
+  position: relative;
   grid-template-columns: minmax(0, 1fr) repeat(3, minmax(max-content, auto));
   font-size: var(--text-ui);
+}
+
+.reporting-page .dashboard-breakdown-header,
+.reporting-breakdown-actions {
+  flex-wrap: wrap;
+}
+
+.reporting-breakdown-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.reporting-banner-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.reporting-banner-select {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.reporting-banner-select::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.reporting-page .reporting-banner-select:focus-visible::after {
+  outline: 2px solid #000;
+  outline-offset: -2px;
+}
+
+.reporting-page button.banner-delivery-marker {
+  position: relative;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: var(--line-height-ui);
+  cursor: pointer;
+}
+
+.reporting-page button.banner-delivery-marker:is(:hover, [aria-pressed="true"]) {
+  color: var(--ink-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reporting-page button.banner-delivery-marker:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 1px;
 }
 
 .reporting-filter-bar {
@@ -195,6 +260,136 @@
 .reporting-filter-bar :is(button, input, select):focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: -2px;
+}
+
+.reporting-channel-popover.filter-popover,
+.reporting-banner-popover.filter-popover {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 100%;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(var(--editor-panel-width), calc(100% - 24px));
+  max-block-size: max(0px, calc(100dvh - var(--app-header-bottom, 0px) - var(--reporting-footer-height)));
+  margin-inline: auto;
+  border-block-start: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.reporting-channel-popover > .filter-popover-header,
+.reporting-banner-popover > .filter-popover-header {
+  flex: none;
+}
+
+.reporting-channel-reset,
+.reporting-banner-reset {
+  margin-inline-start: auto;
+  min-block-size: var(--control-height-sm);
+  padding-inline: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.reporting-banner-popover > .reporting-status-reset {
+  flex: none;
+  margin-block-end: 6px;
+}
+
+.reporting-channel-options,
+.reporting-banner-options {
+  display: grid;
+  align-content: start;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.reporting-channel-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px clamp(16px, 4vw, 56px);
+}
+
+.reporting-banner-options.banner-library-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px clamp(12px, 1.3vw, 20px);
+}
+
+.reporting-channel-option {
+  display: grid;
+  inline-size: 100%;
+  min-block-size: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-ui);
+  line-height: var(--line-height-ui);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.reporting-channel-option {
+  grid-template-columns: 5ch minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+}
+
+.reporting-banner-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  font-size: var(--text-ui);
+  line-height: var(--line-height-ui);
+}
+
+.reporting-channel-count {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.reporting-channel-option:is(:hover, :focus-visible, [aria-pressed="true"]) > :last-child,
+.reporting-banner-option:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reporting-channel-popover :is(.reporting-channel-reset, .reporting-channel-option, .filter-popover-close):focus-visible,
+.reporting-banner-popover :is(.reporting-banner-reset, .reporting-banner-option, .filter-popover-close):focus-visible {
+  outline-color: #000;
+  box-shadow: none;
+}
+
+.reporting-channel-popover .filter-popover-close:focus-visible,
+.reporting-banner-popover .filter-popover-close:focus-visible {
+  outline-offset: 2px;
+}
+
+.reporting-channel-status,
+.reporting-banner-status {
+  margin: 8px 0;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 560px) {
+  .reporting-channel-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reporting-banner-options.banner-library-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+  }
 }
 
 @media (max-width: 800px) {

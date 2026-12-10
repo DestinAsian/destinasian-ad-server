@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import BannerDeliveryMarker, { getBannerDeliveryMarker } from "../components/BannerDeliveryMarker";
 import BannerDownload from "../components/BannerDownload";
 import BannerEditor from "../components/BannerEditor";
 import BannerPreview from "../components/BannerPreview";
@@ -7,19 +8,10 @@ import UiIcon from "../components/UiIcon";
 import { useAuth } from "../contexts/AuthContext";
 import { adUnitAPI, inventoryAPI } from "../services/api";
 import { getApiErrorMessage } from "../utils/apiError";
-import { isAdUnitRunning } from "../utils/deliveryEligibility";
+import { getBannerDeliveryStatus, isAdUnitEnded } from "../utils/deliveryEligibility";
 import { countBannersByChannel, getBannerChannelIds } from "../utils/inventorySearch";
 import { compareByLabel, sortAlphabetically } from "../utils/listOrdering";
 import "../styles/BannerLibrary.css";
-
-const deliveryFilters = [
-  {
-    label: "Ended",
-    matches: (adUnit, now) => [adUnit.endDate, adUnit.campaign?.endDate]
-      .some((endDate) => Date.parse(endDate) < now),
-  },
-  { label: "Live", matches: isAdUnitRunning },
-];
 
 function getCreationDate(adUnit) {
   const createdAt = Date.parse(adUnit.createdAt);
@@ -47,7 +39,7 @@ const sortOptions = [
 function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedBannerId, onSelectBanner, onDismissBanner, onEditStatusChange }) {
   const [result, setResult] = useState({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [deliveryFilter, setDeliveryFilter] = useState(null);
+  const [showLive, setShowLive] = useState(true);
   const [sortLabel, setSortLabel] = useState(sortOptions[0].label);
   const [now, setNow] = useState(Date.now);
   const [channelOpen, setChannelOpen] = useState(false);
@@ -150,16 +142,20 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
 
   const channel = channelOptions?.channels?.find(({ _id }) => String(_id) === channelId);
   const unavailableChannel = hasChannelFilter && Boolean(channelOptions?.channels) && !channel;
-  const deliveryLabel = deliveryFilter ? `${deliveryFilter.label.toLowerCase()} ` : "";
+  const deliveryLabel = showLive ? "current" : "ended";
   const emptyMessage = unavailableChannel
     ? "This channel is unavailable in this account."
-    : !hasChannelFilter && !result.adUnits.length && !deliveryFilter
+    : !hasChannelFilter && !result.adUnits.length
       ? "No Banner Ads in this account."
-      : `No ${deliveryLabel}banners in ${channel?.name || (hasChannelFilter ? "this channel" : "this account")}.`;
+      : `No ${deliveryLabel} banners in ${channel?.name || (hasChannelFilter ? "this channel" : "this account")}.`;
   const visibleAdUnits = result.adUnits
     .filter((adUnit) => !hasChannelFilter || (!unavailableChannel && getBannerChannelIds(adUnit).has(channelId)))
-    .filter((adUnit) => !deliveryFilter || deliveryFilter.matches(adUnit, now))
-    .sort(sortOrder.compare);
+    .map((adUnit) => {
+      const status = getBannerDeliveryStatus(adUnit, now);
+      return { adUnit, status, marker: getBannerDeliveryMarker(status), ended: isAdUnitEnded(adUnit, now) };
+    })
+    .filter(({ status, marker, ended }) => showLive ? !ended && (status === "Running" || Boolean(marker)) : ended)
+    .sort((left, right) => sortOrder.compare(left.adUnit, right.adUnit));
 
   const applySavedAdUnit = (saved) => {
     const { _id, campaign } = saved;
@@ -213,7 +209,7 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
       )}
       {visibleAdUnits.length ? (
         <ul className="banner-library-grid" id="banner-library-results">
-          {visibleAdUnits.map((adUnit) => (
+          {visibleAdUnits.map(({ adUnit, status, marker }) => (
             <li key={adUnit._id}>
               <figure className="banner-gallery-card">
                 <BannerPreview adUnit={adUnit} className="banner-library-thumbnail" deferUntilVisible />
@@ -222,10 +218,12 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
                     type="button"
                     className="banner-gallery-open"
                     aria-label={`Edit ${adUnit.name}`}
+                    aria-describedby={marker ? `banner-library-status-${adUnit._id}` : undefined}
                     onClick={() => onSelectBanner(adUnit._id)}
                   >
                     {adUnit.name}
                   </button>
+                  {marker && <BannerDeliveryMarker status={status} id={`banner-library-status-${adUnit._id}`} />}
                 </figcaption>
                 {(adUnit.hasImageCreative || adUnit.imageUrl) && (
                   <div className="banner-gallery-download">
@@ -244,24 +242,22 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
 
       <div className="banner-library-toolbar" data-app-fixed-footer>
         <div className="banner-library-controls">
-          <div className="banner-library-delivery-filter" role="group" aria-label="Delivery status">
-            {deliveryFilters.map((filter) => (
-              <button
-                key={filter.label}
-                type="button"
-                value={filter.label}
-                aria-controls="banner-library-results"
-                aria-pressed={deliveryFilter === filter}
-                title={deliveryFilter === filter ? "Show all banners" : undefined}
-                onClick={() => {
-                  setNow(Date.now());
-                  setDeliveryFilter((current) => current === filter ? null : filter);
-                }}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            role="switch"
+            className="banner-library-delivery-switch"
+            aria-label="Live banners"
+            aria-checked={showLive}
+            aria-controls="banner-library-results"
+            title={showLive ? "Show ended banners" : "Show current banners"}
+            onClick={() => {
+              setNow(Date.now());
+              setShowLive((current) => !current);
+            }}
+          >
+            <span aria-hidden="true">Ended</span>
+            <span aria-hidden="true">Live</span>
+          </button>
 
           <div className="banner-library-sort" role="group" aria-label="Channel and banner sorting">
             {sortOptions.slice(0, 2).map(renderSortButton)}

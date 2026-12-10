@@ -1,0 +1,37 @@
+.banner-delivery-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-muted);
+  font-size: var(--text-compact);
+  white-space: nowrap;
+}
+
+.banner-delivery-marker:not([data-status="paused"])::before {
+  content: "";
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+}
+
+.banner-delivery-marker[data-status="scheduled"]::before {
+  background: #b77900;
+}
+
+.banner-delivery-marker[data-status="blocked"]::before {
+  background: #b42318;
+}
+
+.banner-delivery-marker[data-status="running"]::before {
+  background: #007747;
+}
+
+.banner-delivery-marker[data-status="ended"]::before {
+  background: #767676;
+}
+
+.banner-delivery-marker-icon {
+  flex: none;
+  color: #64748b;
+  fill: currentColor;
+}

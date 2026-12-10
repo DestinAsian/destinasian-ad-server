@@ -1,9 +1,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import BannerDeliveryMarker, { getBannerDeliveryMarker } from "./BannerDeliveryMarker";
 import BannerPreview from "./BannerPreview";
 import { adUnitAPI, inventoryAPI } from "../services/api";
+import { getBannerDeliveryStatusBySchedule } from "../utils/deliveryEligibility";
 import { groupBannerSearchResults } from "../utils/inventorySearch";
 
-export default function HeaderSearchResults({ query, initialScrollTop, onSelectBanner, onSelectChannel }) {
+export default function HeaderSearchResults({
+  query, initialScrollTop, statusFilter, onStatusChange, onSelectBanner, onSelectChannel,
+}) {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const resultsRef = useRef(null);
@@ -26,7 +30,19 @@ export default function HeaderSearchResults({ query, initialScrollTop, onSelectB
     return () => controller.abort();
   }, []);
 
-  const results = useMemo(() => data ? groupBannerSearchResults(data.banners, data.channels, query) : [], [query, data]);
+  const results = useMemo(() => {
+    if (!data) return [];
+    const now = Date.now();
+    return groupBannerSearchResults(data.banners, data.channels, query)
+      .map((group) => ({
+        ...group,
+        banners: group.banners
+          .map((banner) => ({ banner, status: getBannerDeliveryStatusBySchedule(banner, now) }))
+          .filter(({ status }) => !statusFilter || status === statusFilter),
+      }))
+      .filter((group) => group.matchesChannel || group.banners.length);
+  }, [query, data, statusFilter]);
+  const statusLabel = getBannerDeliveryMarker(statusFilter, { includeRunningAndEnded: true });
 
   useLayoutEffect(() => {
     const list = resultsRef.current;
@@ -49,6 +65,11 @@ export default function HeaderSearchResults({ query, initialScrollTop, onSelectB
 
   return (
     <div ref={resultsRef} className="app-search-results" role="region" aria-label="Search results" tabIndex={0}>
+      {statusLabel && (
+        <div className="app-search-status">
+          <button type="button" onClick={() => onStatusChange("")}>Clear {statusLabel} filter</button>
+        </div>
+      )}
       {data.channelsUnavailable && <p className="app-search-message" role="status">Unable to load all Channels.</p>}
       {results.length ? (
         <ul className="app-search-channels" aria-label="Channels and Banner Ads">
@@ -68,24 +89,40 @@ export default function HeaderSearchResults({ query, initialScrollTop, onSelectB
               </h2>
               {banners.length ? (
                 <ul className="app-search-banners" aria-label={`Banner Ads in ${name}`}>
-                  {banners.map((banner) => (
-                    <li key={banner._id}>
-                      <button
-                        type="button"
-                        className="app-search-result campaign-table-adunit-cell"
-                        onClick={() => onSelectBanner(banner._id, resultsRef.current.scrollTop)}
-                      >
-                        <BannerPreview adUnit={banner} deferUntilVisible />
-                        <strong className="app-search-result-name">{banner.name}</strong>
-                      </button>
+                  {banners.map(({ banner, status }) => (
+                    <li key={banner._id} className="app-search-result-row campaign-table-adunit-cell">
+                      <BannerPreview adUnit={banner} deferUntilVisible />
+                      <div className="app-search-result-copy">
+                        <button
+                          type="button"
+                          className="app-search-result app-search-result-name"
+                          onClick={() => onSelectBanner(banner._id, resultsRef.current.scrollTop)}
+                        >
+                          {banner.name}
+                        </button>
+                        <BannerDeliveryMarker
+                          status={status}
+                          includeRunningAndEnded
+                          pressed={statusFilter === status}
+                          onClick={() => onStatusChange(statusFilter === status ? "" : status)}
+                        />
+                      </div>
                     </li>
                   ))}
                 </ul>
-              ) : <p className="app-search-message">No Banner Ads in this channel.</p>}
+              ) : (
+                <p className="app-search-message">
+                  {statusLabel ? "No Banner Ads with this status." : "No Banner Ads in this channel."}
+                </p>
+              )}
             </li>
           ))}
         </ul>
-      ) : <p className="app-search-message" role="status">No matching Channels or Banner Ads.</p>}
+      ) : (
+        <p className="app-search-message" role="status">
+          {statusLabel ? "No matching Banner Ads with this status." : "No matching Channels or Banner Ads."}
+        </p>
+      )}
     </div>
   );
 }

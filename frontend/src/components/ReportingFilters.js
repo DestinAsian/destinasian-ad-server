@@ -6,6 +6,7 @@ export default function ReportingFilters({ fields, groupLabel = "Report filters"
   const barRef = useRef(null);
   const triggerRef = useRef(null);
   const fieldRef = useRef(null);
+  const openField = fields.find((field) => field.key === openFilter);
 
   const closeFilter = () => {
     setOpenFilter(null);
@@ -43,8 +44,10 @@ export default function ReportingFilters({ fields, groupLabel = "Report filters"
               type="button"
               className="reporting-filter-trigger"
               aria-label={field.shortLabel ? field.label : undefined}
+              aria-haspopup={field.renderPopover ? "dialog" : undefined}
               aria-expanded={field.onOpen ? undefined : openFilter === field.key}
-              aria-controls={field.onOpen ? undefined : `reporting-filter-${field.key}`}
+              aria-controls={field.onOpen || (field.renderPopover && openFilter !== field.key)
+                ? undefined : `reporting-filter-${field.key}`}
               disabled={field.disabled}
               onClick={(event) => {
                 if (field.onOpen) {
@@ -63,7 +66,7 @@ export default function ReportingFilters({ fields, groupLabel = "Report filters"
               ) : field.label}
             </button>
 
-            <div
+            {!field.renderPopover && <div
               className="reporting-filter-popover filter-popover"
               id={`reporting-filter-${field.key}`}
               hidden={openFilter !== field.key}
@@ -106,10 +109,15 @@ export default function ReportingFilters({ fields, groupLabel = "Report filters"
                   )}
                 </>
               )}
-            </div>
+            </div>}
           </div>
         ))}
       </div>
+      {openField?.renderPopover?.({
+        id: `reporting-filter-${openField.key}`,
+        focusRef: fieldRef,
+        onClose: closeFilter,
+      })}
     </div>
   );
 }
