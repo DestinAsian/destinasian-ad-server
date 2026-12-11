@@ -125,4 +125,4 @@ function fitsUploadLimit({ mimeType, data }) {
   return data.length <= (mimeType === 'image/gif' ? 10 * MB : MB);
 }
 
-module.exports = { parseInlineImage, parseLegacyImage, findMediaAsset, storeMediaAsset, fitsUploadLimit, getMediaUsage, guardMediaUsage };
+module.exports = { parseInlineImage, parseLegacyImage, imageDigest, findMediaAsset, storeMediaAsset, fitsUploadLimit, getMediaUsage, guardMediaUsage };

@@ -86,6 +86,12 @@
   padding: 0 var(--space-3);
 }
 
+[data-app-fixed-footer],
+.modal-footer,
+.banner-edit-modal .form-actions {
+  --button-primary-hover-bg: var(--footer-action-green);
+}
+
 .btn:hover,
 .btn-primary:hover,
 .btn-secondary:hover,

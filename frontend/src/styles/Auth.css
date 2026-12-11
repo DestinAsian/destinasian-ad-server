@@ -186,7 +186,7 @@
 }
 
 .auth-card .btn-primary:hover:not(:disabled) {
-  background: #222;
+  background: var(--button-primary-hover-bg);
 }
 
 .auth-card :is(.btn-secondary, .auth-recovery-action):hover:not(:disabled) {

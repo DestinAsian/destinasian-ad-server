@@ -23,7 +23,7 @@
 }
 
 .banner-delivery-marker[data-status="running"]::before {
-  background: #007747;
+  background: var(--action-green);
 }
 
 .banner-delivery-marker[data-status="ended"]::before {

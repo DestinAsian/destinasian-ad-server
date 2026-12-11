@@ -80,8 +80,13 @@
   justify-content: center;
   gap: 6px;
   padding-inline: 12px;
-  font-weight: 400;
   white-space: nowrap;
+}
+
+.inventory-with-filters .inventory-list-action {
+  min-height: var(--control-height-sm);
+  padding-block: var(--space-2);
+  font: 400 1rem/1.2 var(--font-ui);
 }
 
 .inventory-header h1 {
@@ -715,9 +720,9 @@
   color: #fff;
 }
 
-.inventory-header-actions .inventory-create-button:hover,
+.inventory-header-actions .inventory-create-button:hover:not(:disabled),
 .inventory-channel-card .inventory-channel-duplicate:hover:not(:disabled) {
-  background: #222;
+  background: var(--button-primary-hover-bg);
 }
 
 body:has(.inventory-shell) .toast-viewport {
@@ -825,7 +830,6 @@ body:has(.inventory-shell) .toast-viewport {
   }
 
   .inventory-channel-card > .inventory-channel-duplicate {
-    min-height: var(--control-height-sm);
     margin-block-start: 8px;
     margin-inline-end: 10px;
   }
@@ -962,8 +966,8 @@ body:has(.inventory-shell) .toast-viewport {
     font-size: 1.125rem;
   }
 
-  .inventory-with-filters .inventory-header-actions > .btn {
-    font-size: 0.875rem;
+  .inventory-with-filters .inventory-list-action {
+    font-size: var(--text-ui);
   }
 
   :is(.inventory-channel-modal, .cms-setup-modal) > .modal-header > .modal-close {

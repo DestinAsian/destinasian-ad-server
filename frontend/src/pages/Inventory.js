@@ -1003,14 +1003,14 @@ function Inventory({
         <div className="inventory-header-actions">
           <button
             type="button"
-            className="btn btn-secondary inventory-cms-button"
+            className="btn btn-secondary inventory-list-action inventory-cms-button"
             aria-haspopup="dialog"
             onClick={() => setIsCmsSetupOpen(true)}
           >
             CMS Setup
           </button>
           {onOpenCreate && (
-            <button type="button" className="btn btn-primary inventory-create-button" onClick={onOpenCreate}>
+            <button type="button" className="btn btn-primary inventory-list-action inventory-create-button" onClick={onOpenCreate}>
               Create Channel Ad
             </button>
           )}
@@ -1081,7 +1081,7 @@ function Inventory({
                 </button>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm inventory-channel-duplicate"
+                  className="btn btn-primary inventory-list-action inventory-channel-duplicate"
                   aria-label={`Duplicate ${inventory.name}`}
                   disabled={Boolean(pendingAction)}
                   onClick={() => handleDuplicate(inventory)}

@@ -378,10 +378,6 @@
   color: white;
 }
 
-.btn-primary:hover {
-  background-color: #0056b3;
-}
-
 .btn-secondary {
   background-color: #6c757d;
   color: white;
@@ -3079,8 +3075,9 @@
   color: #f8faf9;
 }
 
-.btn-primary:hover {
-  background: #5b8491;
+.btn-primary:enabled:hover {
+  background: var(--button-primary-hover-bg);
+  color: #fff;
 }
 
 .btn-secondary {
@@ -3338,7 +3335,7 @@
 }
 
 .create-account-form .btn-submit:hover:not(:disabled) {
-  background: #5b8491;
+  background: var(--button-primary-hover-bg);
 }
 
 .account-selector .error-message {

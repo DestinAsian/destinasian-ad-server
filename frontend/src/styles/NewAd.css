@@ -113,7 +113,8 @@
 }
 
 :is(.new-ad-page, .banner-edit-modal) .image-upload-actions .btn:hover:not(:disabled) {
-  background: #f4f4f4;
+  background: var(--button-primary-hover-bg);
+  color: #fff;
 }
 
 :is(.new-ad-page, .banner-edit-modal) .image-upload-actions .ui-icon {
@@ -230,8 +231,19 @@
   color: #fff;
 }
 
+.new-ad-page .form-actions[data-app-fixed-footer] > .btn {
+  padding-block: var(--space-1);
+  border-block: var(--space-1) solid transparent;
+  background-clip: padding-box;
+  font: 400 var(--text-ui)/var(--line-height-ui) var(--font-ui);
+}
+
 :is(.new-ad-page, .banner-edit-modal, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn:not(:disabled):hover {
-  background: #222;
+  background-color: #222;
+}
+
+:is(.new-ad-page, .banner-edit-modal, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn-primary:enabled:hover {
+  background-color: var(--button-primary-hover-bg);
 }
 
 :is(.new-ad-page, .banner-edit-modal, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn + .btn::before {

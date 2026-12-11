@@ -113,11 +113,28 @@
 }
 
 .app-search-field {
+  --app-search-padding-end: 10px;
   position: relative;
 }
 
-.app-search-field input[type="search"] {
-  padding-inline: 12px 48px;
+.app-search-field:has(> .app-search-clear) {
+  --app-search-padding-end: 44px;
+}
+
+.app-search-panel .app-search-field input[type="search"] {
+  min-height: var(--search-field-height);
+  padding-block: var(--space-1);
+  padding-inline: 10px var(--app-search-padding-end);
+  border-radius: var(--search-field-radius);
+}
+
+.app-search-panel .app-search-field input[type="search"]:enabled:is(:hover, :focus) {
+  border-width: 2px;
+  border-color: #000;
+  padding-block: calc(var(--space-1) - 1px);
+  padding-inline: 9px calc(var(--app-search-padding-end) - 1px);
+  outline: none;
+  box-shadow: none;
 }
 
 .app-search-field input::-webkit-search-cancel-button {

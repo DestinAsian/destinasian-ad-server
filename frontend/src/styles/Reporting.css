@@ -5,7 +5,7 @@
 
 .reporting-page {
   flex: 1;
-  padding: clamp(24px, 4vw, 56px) clamp(16px, 5vw, 72px) calc(88px + env(safe-area-inset-bottom));
+  padding: clamp(16px, 2.4vw, 32px) clamp(16px, 5vw, 72px) calc(88px + env(safe-area-inset-bottom));
 }
 
 .reporting-content {
@@ -272,7 +272,6 @@
   inline-size: min(var(--editor-panel-width), calc(100% - 24px));
   max-block-size: max(0px, calc(100dvh - var(--app-header-bottom, 0px) - var(--reporting-footer-height)));
   margin-inline: auto;
-  border-block-start: 0;
   border-radius: 0;
   overflow: hidden;
 }
@@ -400,7 +399,7 @@
 
 @media (max-width: 640px) {
   .reporting-page {
-    padding-block: 16px calc(68px + env(safe-area-inset-bottom));
+    padding-block: 12px calc(68px + env(safe-area-inset-bottom));
   }
 
   .reporting-summary {

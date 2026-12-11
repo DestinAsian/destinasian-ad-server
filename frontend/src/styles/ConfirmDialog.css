@@ -89,6 +89,10 @@
   color: #fff;
 }
 
+.confirm-dialog-button-primary:not(.confirm-dialog-button-danger):enabled:hover {
+  background: var(--button-primary-hover-bg);
+}
+
 .confirm-dialog-button-danger {
   border-color: #b42318;
   background: #b42318;

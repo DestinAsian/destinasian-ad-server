@@ -29,6 +29,9 @@
   --danger-text: #77372f;
   --success-soft: #deece1;
   --success-text: #2d513c;
+  --action-green: #3A664C;
+  --footer-action-green: #007747;
+  --button-primary-hover-bg: var(--action-green);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -40,6 +43,8 @@
   --control-height: 44px;
   --control-height-lg: 48px;
   --radius-control: 10px;
+  --search-field-height: var(--control-height-sm);
+  --search-field-radius: 999px;
   --radius-panel: 16px;
   --radius-section: 12px;
   --content-max-width: 1380px;
@@ -49,6 +54,12 @@
   --shadow-soft: 0 4px 14px rgba(17, 24, 28, 0.045);
   --focus-ring: 0 0 0 3px rgba(140, 184, 193, 0.2);
   --transition-fast: 120ms ease;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --search-field-height: 40px;
+  }
 }
 
 body {
@@ -78,8 +89,35 @@ textarea {
 }
 
 .app-shell {
+  --app-empty-footer-height: calc(48px + env(safe-area-inset-bottom));
   min-height: 100vh;
   background-color: var(--bg-base);
+}
+
+.app-empty-footer {
+  display: none;
+  position: fixed;
+  z-index: 10;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--app-empty-footer-height);
+  background: #000;
+}
+
+.app-shell:not(:has([data-app-fixed-footer]:not(.app-empty-footer))) {
+  padding-block-end: var(--app-empty-footer-height);
+}
+
+.app-shell:not(:has([data-app-fixed-footer]:not(.app-empty-footer))) > .app-empty-footer {
+  display: block;
+}
+
+.app-shell:has(> .auth-container) {
+  min-height: 100dvh;
+}
+
+.app-shell > .auth-container {
+  min-height: calc(100dvh - var(--app-empty-footer-height));
 }
 
 .session-validation-warning {

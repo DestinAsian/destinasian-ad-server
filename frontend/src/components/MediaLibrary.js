@@ -396,7 +396,7 @@ export default function MediaLibrary({ onSelect, onCancel, onReturn, confirmActi
   );
 
   const pagination = accountId && (
-      <div className="media-gallery-controls">
+      <div className="media-gallery-controls" data-app-fixed-footer={onSelect ? undefined : true}>
         <select
           className="media-gallery-page-size"
           aria-label="Images per page"

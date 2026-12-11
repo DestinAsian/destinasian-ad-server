@@ -395,6 +395,7 @@ function App() {
         />
       )}
       {currentPage === "users" && <Users />}
+      <footer className="app-empty-footer" data-app-fixed-footer aria-hidden="true" />
     </div>
   );
 }

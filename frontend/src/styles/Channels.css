@@ -30,7 +30,7 @@
 
 .channel-directory {
   flex: 1;
-  padding: clamp(20px, 3vw, 44px) var(--content-inline-gutter) calc(32px + var(--channel-directory-footer-height));
+  padding: clamp(16px, 2vw, 28px) var(--content-inline-gutter) calc(32px + var(--channel-directory-footer-height));
 }
 
 .channel-directory-footer {
