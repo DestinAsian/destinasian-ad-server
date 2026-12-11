@@ -12,6 +12,11 @@
 **/__tests__/
 **/*.test.js
 **/*.spec.js
+!/frontend/src/components/editor-regression.test.js
+!/frontend/src/pages/NewAd.test.js
+!/frontend/src/pages/Reporting.channel-history.test.js
+!/frontend/src/utils/cmsScript.test.js
+!/frontend/src/utils/deliveryEligibility.test.js
 
 # next.js
 **/.next/

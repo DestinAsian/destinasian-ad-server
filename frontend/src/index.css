@@ -32,6 +32,8 @@
   --action-green: #3A664C;
   --footer-action-green: #007747;
   --button-primary-hover-bg: var(--action-green);
+  --button-danger-bg: #b42318;
+  --button-danger-hover-bg: #941d14;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
