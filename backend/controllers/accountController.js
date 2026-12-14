@@ -5,6 +5,11 @@ const AdUnit = require('../models/AdUnit');
 const Inventory = require('../models/Inventory');
 const AdDailyStat = require('../models/AdDailyStat');
 const User = require('../models/User');
+const {
+  getAccountAccess, listAccessibleAccounts, needsAccountTwoFactor
+} = require('../services/accountAuthorizationService');
+const { createCanonicalAccount, invalidateMembershipSessions, accessError } = require('../services/accountMembershipService');
+const { runAtomicMutation } = require('../services/transactionService');
 
 const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 const normalizeRole = (role) => {
@@ -22,26 +27,22 @@ const ensureObjectId = (value) => {
   return new mongoose.Types.ObjectId(String(value));
 };
 
-const buildAccountAccessQuery = ({ userId, role }) => {
-  if (normalizeRole(role) === 'owner') {
-    return { owner: userId };
-  }
+function canUseAccount(req, account, role) {
+  return !needsAccountTwoFactor(account, role)
+    || (req.user.twoFactorEnabled && req.auth.twoFactorVerified);
+}
 
-  return { 'sharedUsers.user': userId };
-};
+const populateAccount = (query) => query.populate('owner', 'name email')
+  .populate('sharedUsers.user', 'name email role isActive');
 
-const findAccessibleAccountById = async (accountId, userId, role) => {
-  const objectId = ensureObjectId(accountId);
-  if (!objectId) return null;
-
-  const account = await Account.findOne({
-    _id: objectId,
-    isActive: true,
-    ...buildAccountAccessQuery({ userId, role })
-  })
-    .populate('owner', 'name email')
-    .populate('sharedUsers.user', 'name email role isActive');
-
+const findAccessibleAccountById = async (accountId, req) => {
+  const access = await getAccountAccess(req.user, accountId);
+  if (!access || !canUseAccount(req, access.account, access.role)) return null;
+  const account = await populateAccount(Account.findOne({
+    _id: accountId, isActive: true,
+    ...(access.account.membershipMode === 'canonical' ? { membershipRevision: access.account.membershipRevision } : {})
+  }));
+  if (account) account.$locals.effectiveRole = access.role;
   return account;
 };
 
@@ -73,6 +74,8 @@ const formatAccount = ({ account, viewerUserId, summaryByAccountId = new Map() }
   return {
     _id: account._id,
     name: account.name,
+    membershipMode: account.membershipMode || 'legacy',
+    effectiveRole: account.$locals.effectiveRole,
     owner: account.owner
       ? {
           _id: account.owner._id,
@@ -81,7 +84,9 @@ const formatAccount = ({ account, viewerUserId, summaryByAccountId = new Map() }
         }
       : null,
     email: account.email,
-    accessLevel: account.getAccessLevelForUser ? account.getAccessLevelForUser(viewerUserId) : 'editor',
+    accessLevel: account.membershipMode === 'canonical'
+      ? account.$locals.effectiveRole
+      : account.getAccessLevelForUser(viewerUserId),
     sharedUsers: formatSharedUsers(account.sharedUsers || []),
     summary,
     isActive: account.isActive !== false,
@@ -167,14 +172,15 @@ const loadSummaryByAccountIds = async (accountIds = []) => {
   return summaryById;
 };
 
-const getAccessibleAccounts = async (userId, role) => {
-  return Account.find({
-    isActive: true,
-    ...buildAccountAccessQuery({ userId, role })
-  })
-    .sort({ updatedAt: -1 })
-    .populate('owner', 'name email')
-    .populate('sharedUsers.user', 'name email role isActive');
+const getAccessibleAccounts = async (req) => {
+  const access = (await listAccessibleAccounts(req.user)).filter((account) =>
+    canUseAccount(req, account, account.effectiveRole));
+  const roles = new Map(access.map((account) => [String(account._id), account.effectiveRole]));
+  const accounts = await populateAccount(Account.find({
+    _id: { $in: access.map((account) => account._id) }, isActive: true
+  }).sort({ updatedAt: -1 }));
+  for (const account of accounts) account.$locals.effectiveRole = roles.get(String(account._id));
+  return accounts;
 };
 
 const ensureOwnerRole = (req, res) => {
@@ -196,7 +202,7 @@ const ensureAccountOwnership = (account, userId, res, message = 'Not authorized 
 // Get all accounts for user (owned or shared) with overview summary
 exports.getAllAccounts = async (req, res) => {
   try {
-    const accounts = await getAccessibleAccounts(req.user.id, req.user.role);
+    const accounts = await getAccessibleAccounts(req);
     const accountIds = accounts.map((account) => account._id);
     const summaryByAccountId = await loadSummaryByAccountIds(accountIds);
 
@@ -219,72 +225,26 @@ exports.getAllAccounts = async (req, res) => {
 // Create account (owner only)
 exports.createAccount = async (req, res) => {
   try {
-    if (!ensureOwnerRole(req, res)) return;
-
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-    if (!name) {
-      return res.status(400).json({ error: 'Account name is required' });
-    }
-
-    const duplicate = await Account.findOne({
-      owner: req.user.id,
-      name: name,
-      isActive: true
-    });
-    if (duplicate) {
-      return res.status(409).json({ error: 'Account name already exists for this owner' });
-    }
-
-    const owner = await User.findById(req.user.id);
-    if (!owner) {
-      return res.status(404).json({ error: 'Owner user not found' });
-    }
-
-    const account = await Account.create({
-      name,
-      owner: req.user.id,
-      email: normalizeEmail(owner.email),
-      sharedUsers: []
-    });
-
-    await User.findByIdAndUpdate(req.user.id, {
-      $addToSet: { accounts: account._id }
-    });
-
-    const hydrated = await Account.findById(account._id).populate('owner', 'name email');
-    res.status(201).json(
-      formatAccount({
-        account: hydrated,
-        viewerUserId: req.user.id,
-        summaryByAccountId: new Map([
-          [
-            toIdString(hydrated._id),
-            {
-              campaignCount: 0,
-              activeCampaignCount: 0,
-              inventoryCount: 0,
-              adUnitCount: 0,
-              sharedUsersCount: 0,
-              impressions: 0,
-              clicks: 0,
-              revenue: 0
-            }
-          ]
-        ])
-      })
-    );
+    const account = await createCanonicalAccount({ name, actor: req.user, auth: req.auth });
+    await account.populate('owner', 'name email');
+    account.$locals.effectiveRole = 'owner';
+    res.status(201).json(formatAccount({ account, viewerUserId: req.user.id }));
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ error: 'Account name already exists for this owner' });
     }
-    res.status(400).json({ error: error.message });
+    res.status(error.statusCode || 500).json({
+      code: error.statusCode ? error.code : undefined,
+      error: error.statusCode ? error.message : 'Failed to create account.'
+    });
   }
 };
 
 // Get single account
 exports.getAccount = async (req, res) => {
   try {
-    const account = await findAccessibleAccountById(req.params.id, req.user.id, req.user.role);
+    const account = await findAccessibleAccountById(req.params.id, req);
     if (!account) return res.status(404).json({ error: 'Account not found' });
 
     const summaryByAccountId = await loadSummaryByAccountIds([account._id]);
@@ -309,9 +269,13 @@ exports.getAccount = async (req, res) => {
 // Update account
 exports.updateAccount = async (req, res) => {
   try {
-    const account = await findAccessibleAccountById(req.params.id, req.user.id, req.user.role);
+    const account = await findAccessibleAccountById(req.params.id, req);
     if (!account) return res.status(404).json({ error: 'Account not found' });
 
+    const canonical = account.membershipMode === 'canonical';
+    if (canonical && (account.$locals.effectiveRole !== 'owner' || req.body.isActive !== undefined)) {
+      return res.status(403).json({ error: 'Only an Owner may edit this account. Account lifecycle changes are not available here.' });
+    }
     const isOwnerOfAccount = toIdString(account.owner?._id || account.owner) === toIdString(req.user.id);
     const userRole = normalizeRole(req.user.role);
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
@@ -345,10 +309,18 @@ exports.updateAccount = async (req, res) => {
       return res.status(409).json({ error: 'Account name already exists for this owner' });
     }
 
-    account.name = name;
-    await account.save();
+    if (canonical) {
+      const revision = account.membershipRevision;
+      const update = await Account.updateOne({
+        _id: account._id, membershipMode: 'canonical', isActive: true, membershipRevision: revision
+      }, { $set: { name } });
+      if (!update.matchedCount) return res.status(409).json({ error: 'Account access changed. Reload and retry.' });
+    } else {
+      account.name = name;
+      await account.save();
+    }
 
-    const refreshed = await findAccessibleAccountById(account._id, req.user.id, req.user.role);
+    const refreshed = await findAccessibleAccountById(account._id, req);
     const summaryByAccountId = await loadSummaryByAccountIds([refreshed._id]);
     const key = toIdString(refreshed._id);
     const mergedSummary = {
@@ -373,7 +345,7 @@ exports.deleteAccount = async (req, res) => {
   try {
     if (!ensureOwnerRole(req, res)) return;
 
-    const account = await Account.findById(req.params.id);
+    const account = await Account.findOne({ _id: req.params.id, membershipMode: { $ne: 'canonical' } });
     if (!account || account.isActive === false) return res.status(404).json({ error: 'Account not found' });
     if (!ensureAccountOwnership(account, req.user.id, res, 'Not authorized to delete this account')) return;
 
@@ -405,7 +377,7 @@ exports.deleteAccount = async (req, res) => {
 // Get account with stats
 exports.getAccountStats = async (req, res) => {
   try {
-    const account = await findAccessibleAccountById(req.params.id, req.user.id, req.user.role);
+    const account = await findAccessibleAccountById(req.params.id, req);
     if (!account) return res.status(404).json({ error: 'Account not found' });
 
     const summaryByAccountId = await loadSummaryByAccountIds([account._id]);
@@ -437,267 +409,93 @@ exports.getAccountStats = async (req, res) => {
   }
 };
 
-// Share account with existing user (owner only)
-exports.shareAccount = async (req, res) => {
+async function mutateLegacyShares(req, res, updateShares) {
+  if (!ensureOwnerRole(req, res)) return;
+  const accountId = ensureObjectId(req.params.id);
+  if (!accountId) return res.status(400).json({ error: 'Invalid account ID.' });
+
   try {
-    if (!ensureOwnerRole(req, res)) return;
+    await runAtomicMutation(async (session) => {
+      const account = await Account.findOneAndUpdate({
+        _id: accountId, owner: req.user._id, isActive: true, membershipMode: { $ne: 'canonical' }
+      }, { $inc: { membershipRevision: 1 } }, { session });
+      if (!account) throw accessError(404, 'LEGACY_SHARE_UNAVAILABLE', 'This legacy account is unavailable for sharing.');
 
-    const account = await Account.findById(req.params.id);
-    if (!account || account.isActive === false) return res.status(404).json({ error: 'Account not found' });
-    if (!ensureAccountOwnership(account, req.user.id, res, 'Not authorized to share this account')) return;
+      const before = new Map(account.sharedUsers.map((entry) => [String(entry.user), entry.accessLevel]));
+      await updateShares(account, session);
+      const after = new Map(account.sharedUsers.map((entry) => [String(entry.user), entry.accessLevel]));
+      await account.save({ session });
 
-    const normalizedEmail = normalizeEmail(req.body.email);
-    const accessLevel = normalizeAccessLevel(req.body.accessLevel);
-    if (!normalizedEmail) {
-      return res.status(400).json({ error: 'A valid email is required' });
-    }
-
-    const targetUser = await User.findOne({ email: normalizedEmail });
-    if (!targetUser) {
-      return res.status(404).json({ error: 'Target user must already exist to be shared' });
-    }
-    if (targetUser.isActive === false) {
-      return res.status(400).json({ error: 'Target user is disabled' });
-    }
-    if (toIdString(targetUser._id) === toIdString(account.owner)) {
-      return res.status(400).json({ error: 'Account owner already has full access' });
-    }
-
-    const duplicate = (account.sharedUsers || []).some(
-      (entry) => toIdString(entry.user) === toIdString(targetUser._id)
-    );
-    if (duplicate) {
-      return res.status(409).json({ error: 'Account is already shared with this user' });
-    }
-
-    account.sharedUsers.push({
-      user: targetUser._id,
-      email: normalizedEmail,
-      accessLevel,
-      addedBy: req.user.id
-    });
-    await account.save();
-
-    await User.findByIdAndUpdate(targetUser._id, {
-      $addToSet: { accounts: account._id }
-    });
-
-    const refreshed = await findAccessibleAccountById(account._id, req.user.id, req.user.role);
-    const summaryByAccountId = await loadSummaryByAccountIds([refreshed._id]);
-    const key = toIdString(refreshed._id);
-    const mergedSummary = {
-      ...(summaryByAccountId.get(key) || {}),
-      sharedUsersCount: (refreshed.sharedUsers || []).length
-    };
-
-    res.json(
-      formatAccount({
-        account: refreshed,
-        viewerUserId: req.user.id,
-        summaryByAccountId: new Map([[key, mergedSummary]])
-      })
-    );
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
-};
-
-// Replace/sync all shared users for an account (owner only)
-exports.syncAccountShares = async (req, res) => {
-  try {
-    if (!ensureOwnerRole(req, res)) return;
-
-    const account = await Account.findById(req.params.id);
-    if (!account || account.isActive === false) return res.status(404).json({ error: 'Account not found' });
-    if (!ensureAccountOwnership(account, req.user.id, res, 'Not authorized to manage account sharing')) return;
-
-    const rawUserIds = Array.isArray(req.body.userIds) ? req.body.userIds : [];
-    const dedupedUserIdStrings = [...new Set(rawUserIds.map((value) => String(value || '').trim()).filter(Boolean))];
-
-    if (dedupedUserIdStrings.length === 0) {
-      account.sharedUsers = [];
-      await account.save();
-      const refreshed = await findAccessibleAccountById(account._id, req.user.id, req.user.role);
-      return res.json({
-        message: 'Account shared successfully',
-        account: formatAccount({
-          account: refreshed,
-          viewerUserId: req.user.id,
-          summaryByAccountId: new Map([
-            [
-              toIdString(refreshed._id),
-              {
-                campaignCount: 0,
-                activeCampaignCount: 0,
-                inventoryCount: 0,
-                adUnitCount: 0,
-                sharedUsersCount: (refreshed.sharedUsers || []).length,
-                impressions: 0,
-                clicks: 0,
-                revenue: 0
-              }
-            ]
-          ])
-        })
-      });
-    }
-
-    const objectIds = [];
-    for (const userIdStr of dedupedUserIdStrings) {
-      const objectId = ensureObjectId(userIdStr);
-      if (!objectId) {
-        return res.status(400).json({ error: `Invalid user id: ${userIdStr}` });
+      const userIds = [...new Set([...before.keys(), ...after.keys()])].sort();
+      for (const userId of userIds) {
+        if (before.get(userId) !== after.get(userId)) {
+          await invalidateMembershipSessions(userId, accountId, after.get(userId) || null, session);
+        }
       }
-      objectIds.push(objectId);
-    }
+    }, { requireTransaction: true });
 
-    const candidateUsers = await User.find({
-      _id: { $in: objectIds },
-      isActive: true
-    }).select('_id name email isActive');
-
-    if (candidateUsers.length !== objectIds.length) {
-      return res.status(400).json({ error: 'One or more users are invalid or inactive' });
-    }
-
-    const ownerIdStr = toIdString(account.owner);
-    const ownerIncluded = candidateUsers.some((candidate) => toIdString(candidate._id) === ownerIdStr);
-    if (ownerIncluded) {
-      return res.status(400).json({ error: 'Owner cannot be added to shared users' });
-    }
-
-    const nextSharedUsers = candidateUsers.map((candidate) => ({
-      user: candidate._id,
-      email: normalizeEmail(candidate.email),
-      accessLevel: 'editor',
-      addedAt: new Date(),
-      addedBy: req.user.id
-    }));
-
-    account.sharedUsers = nextSharedUsers;
-    await account.save();
-
-    await User.updateMany(
-      { _id: { $in: objectIds } },
-      { $addToSet: { accounts: account._id } }
-    );
-    await User.updateMany(
-      { _id: { $nin: objectIds } },
-      { $pull: { accounts: account._id } }
-    );
-    await User.findByIdAndUpdate(account.owner, {
-      $addToSet: { accounts: account._id }
-    });
-
-    const refreshed = await findAccessibleAccountById(account._id, req.user.id, req.user.role);
-    const summaryByAccountId = await loadSummaryByAccountIds([refreshed._id]);
-    const key = toIdString(refreshed._id);
-    const mergedSummary = {
-      ...(summaryByAccountId.get(key) || {}),
-      sharedUsersCount: (refreshed.sharedUsers || []).length
-    };
-
-    return res.json({
+    const account = await findAccessibleAccountById(accountId, req);
+    const summaryByAccountId = await loadSummaryByAccountIds([accountId]);
+    res.json({
       message: 'Account shared successfully',
-      account: formatAccount({
-        account: refreshed,
-        viewerUserId: req.user.id,
-        summaryByAccountId: new Map([[key, mergedSummary]])
-      })
+      account: formatAccount({ account, viewerUserId: req.user.id, summaryByAccountId })
     });
   } catch (error) {
-    return res.status(400).json({ error: error.message });
-  }
-};
-
-// Update shared user access level (owner only)
-exports.updateAccountShare = async (req, res) => {
-  try {
-    if (!ensureOwnerRole(req, res)) return;
-
-    const account = await Account.findById(req.params.id);
-    if (!account || account.isActive === false) return res.status(404).json({ error: 'Account not found' });
-    if (!ensureAccountOwnership(account, req.user.id, res, 'Not authorized to manage account sharing')) return;
-
-    const userId = ensureObjectId(req.params.userId);
-    if (!userId) {
-      return res.status(400).json({ error: 'Invalid shared user id' });
-    }
-
-    const accessLevel = normalizeAccessLevel(req.body.accessLevel);
-    const shareIndex = (account.sharedUsers || []).findIndex(
-      (entry) => toIdString(entry.user) === toIdString(userId)
-    );
-    if (shareIndex === -1) {
-      return res.status(404).json({ error: 'Shared user entry not found' });
-    }
-
-    account.sharedUsers[shareIndex].accessLevel = accessLevel;
-    await account.save();
-
-    const refreshed = await findAccessibleAccountById(account._id, req.user.id, req.user.role);
-    const summaryByAccountId = await loadSummaryByAccountIds([refreshed._id]);
-    const key = toIdString(refreshed._id);
-    const mergedSummary = {
-      ...(summaryByAccountId.get(key) || {}),
-      sharedUsersCount: (refreshed.sharedUsers || []).length
-    };
-
-    res.json(
-      formatAccount({
-        account: refreshed,
-        viewerUserId: req.user.id,
-        summaryByAccountId: new Map([[key, mergedSummary]])
-      })
-    );
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
-};
-
-// Remove shared user from account (owner only)
-exports.removeAccountShare = async (req, res) => {
-  try {
-    if (!ensureOwnerRole(req, res)) return;
-
-    const account = await Account.findById(req.params.id);
-    if (!account || account.isActive === false) return res.status(404).json({ error: 'Account not found' });
-    if (!ensureAccountOwnership(account, req.user.id, res, 'Not authorized to manage account sharing')) return;
-
-    const userId = ensureObjectId(req.params.userId);
-    if (!userId) {
-      return res.status(400).json({ error: 'Invalid shared user id' });
-    }
-
-    const beforeLength = (account.sharedUsers || []).length;
-    account.sharedUsers = (account.sharedUsers || []).filter(
-      (entry) => toIdString(entry.user) !== toIdString(userId)
-    );
-    if (account.sharedUsers.length === beforeLength) {
-      return res.status(404).json({ error: 'Shared user entry not found' });
-    }
-
-    await account.save();
-    await User.findByIdAndUpdate(userId, {
-      $pull: { accounts: account._id }
+    res.status(error.statusCode || 500).json({
+      code: error.statusCode ? error.code : undefined,
+      error: error.statusCode ? error.message : 'Failed to update account sharing.'
     });
-
-    const refreshed = await findAccessibleAccountById(account._id, req.user.id, req.user.role);
-    const summaryByAccountId = await loadSummaryByAccountIds([refreshed._id]);
-    const key = toIdString(refreshed._id);
-    const mergedSummary = {
-      ...(summaryByAccountId.get(key) || {}),
-      sharedUsersCount: (refreshed.sharedUsers || []).length
-    };
-
-    res.json(
-      formatAccount({
-        account: refreshed,
-        viewerUserId: req.user.id,
-        summaryByAccountId: new Map([[key, mergedSummary]])
-      })
-    );
-  } catch (error) {
-    res.status(400).json({ error: error.message });
   }
-};
+}
+
+const makeShare = (user, actorId, accessLevel = 'editor') => ({
+  user: user._id,
+  email: user.email,
+  accessLevel,
+  addedBy: actorId
+});
+
+exports.shareAccount = (req, res) => mutateLegacyShares(req, res, async (account, session) => {
+  const email = normalizeEmail(req.body.email);
+  if (!email) throw accessError(400, 'SHARE_EMAIL_REQUIRED', 'A valid email is required.');
+  const target = await User.findOne({ email, isActive: { $ne: false } }).session(session);
+  if (!target) throw accessError(404, 'SHARE_USER_UNAVAILABLE', 'The user must exist and be active.');
+
+  if ([account.owner, ...account.sharedUsers.map((entry) => entry.user)].some((id) => String(id) === target.id)) {
+    throw accessError(409, 'SHARE_ALREADY_EXISTS', 'The user already has access to this account.');
+  }
+  account.sharedUsers.push(makeShare(target, req.user._id, normalizeAccessLevel(req.body.accessLevel)));
+});
+
+exports.syncAccountShares = (req, res) => mutateLegacyShares(req, res, async (account, session) => {
+  if (!Array.isArray(req.body.userIds)) throw accessError(400, 'SHARE_USERS_REQUIRED', 'Provide a list of users.');
+  const ids = [...new Set(req.body.userIds.map((id) => String(id).trim()))];
+  if (ids.some((id) => !ensureObjectId(id) || id === String(account.owner))) {
+    throw accessError(400, 'SHARE_USER_INVALID', 'Select valid users other than the primary Owner.');
+  }
+  const users = await User.find({ _id: { $in: ids }, isActive: { $ne: false } })
+    .select('_id email').session(session);
+  if (users.length !== ids.length) {
+    throw accessError(400, 'SHARE_USER_UNAVAILABLE', 'One or more users are invalid or inactive.');
+  }
+
+  const existing = new Map(account.sharedUsers.map((entry) => [String(entry.user), entry]));
+  account.sharedUsers = users.map((user) => {
+    const entry = existing.get(user.id);
+    return entry?.accessLevel === 'editor' ? entry : makeShare(user, req.user._id);
+  });
+});
+
+exports.updateAccountShare = (req, res) => mutateLegacyShares(req, res, async (account) => {
+  const entry = account.sharedUsers.find((share) => String(share.user) === req.params.userId);
+  if (!entry) throw accessError(404, 'SHARE_NOT_FOUND', 'Shared user entry not found.');
+  entry.accessLevel = normalizeAccessLevel(req.body.accessLevel);
+});
+
+exports.removeAccountShare = (req, res) => mutateLegacyShares(req, res, async (account) => {
+  const remaining = account.sharedUsers.filter((entry) => String(entry.user) !== req.params.userId);
+  if (remaining.length === account.sharedUsers.length) {
+    throw accessError(404, 'SHARE_NOT_FOUND', 'Shared user entry not found.');
+  }
+  account.sharedUsers = remaining;
+});

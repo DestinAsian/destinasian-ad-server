@@ -17,12 +17,13 @@ const authSessionSchema = new mongoose.Schema(
     account: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Account',
-      required: true
+      default: null
     },
     tokenVersion: {
       type: Number,
       required: true
     },
+    twoFactorVerified: { type: Boolean, default: false },
     userAgentHash: String,
     ipHash: String,
     lastUsedAt: Date,

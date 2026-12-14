@@ -27,6 +27,12 @@ const accountSchema = new mongoose.Schema(
       type: Boolean,
       default: true
     },
+    membershipMode: {
+      type: String,
+      enum: ['legacy', 'canonical'],
+      default: 'legacy'
+    },
+    membershipRevision: { type: Number, default: 0 },
     sharedUsers: [
       {
         user: {

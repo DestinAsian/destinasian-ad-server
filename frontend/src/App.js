@@ -252,7 +252,7 @@ function App() {
   }
 
   const ownerNeedsTwoFactorSetup =
-    user?.role === "owner" && user?.twoFactorSetupRequired;
+    user?.twoFactorSetupRequired;
   const navigate = (page, channelId = "") => {
     setHeaderSearch("");
     setSelectedBanner(null);

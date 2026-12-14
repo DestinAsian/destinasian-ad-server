@@ -21,6 +21,7 @@ router.use(protect);
 router.get('/', getAllAccounts);
 router.post('/', createAccount);
 router.get('/:id/stats', getAccountStats);
+router.use('/:id/members', require('./accountMembers'));
 
 // Get, update, delete single account
 router.get('/:id', getAccount);

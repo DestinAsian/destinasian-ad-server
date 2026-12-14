@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import AuthLayout from '../components/AuthLayout';
+import Modal from '../components/Modal';
 import { useAuth } from '../contexts/AuthContext';
 
-function TwoFactorSetup() {
+function TwoFactorSetup({ onDismiss } = {}) {
   const { user, startTwoFactorSetup, verifyTwoFactorSetup, logout } = useAuth();
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [manualEntryKey, setManualEntryKey] = useState('');
@@ -45,6 +46,7 @@ function TwoFactorSetup() {
     if (result.success) {
       setSuccess('Two-factor authentication enabled successfully.');
       setToken('');
+      onDismiss?.();
     } else {
       setError(result.error);
     }
@@ -52,11 +54,10 @@ function TwoFactorSetup() {
     setLoading(false);
   };
 
-  return (
-    <AuthLayout title="Set Up Two-Factor Authentication" className="auth-card-2fa">
-      <p className="info-message">
-        Owner account protection is required. Scan this QR code in Google Authenticator and enter a 6-digit code.
-      </p>
+  const title = 'Set Up Two-Factor Authentication';
+  const content = (
+    <>
+      <p className="info-message">Scan this QR code in your authenticator app and enter a 6-digit code.</p>
       <p className="auth-session-note">Signed in as: <strong>{user?.email}</strong></p>
       {error && <div className="error-message" role="alert">{error}</div>}
       {success && <div className="info-message" role="status">{success}</div>}
@@ -99,14 +100,21 @@ function TwoFactorSetup() {
           <button
             type="button"
             className="btn-secondary"
-            onClick={logout}
+            onClick={onDismiss || logout}
           >
-            Logout
+            {onDismiss ? 'Cancel' : 'Logout'}
           </button>
         </>
       )}
-    </AuthLayout>
+    </>
   );
+
+  if (onDismiss) {
+    return <Modal isOpen title={title} fullScreen={false} closeDisabled={loading}
+      closeOnEscape={!loading} closeOnOverlay={!loading} contentClassName="auth-card-2fa"
+      onClose={() => { if (!loading) onDismiss(); }}>{content}</Modal>;
+  }
+  return <AuthLayout title={title} className="auth-card-2fa">{content}</AuthLayout>;
 }
 
 export default TwoFactorSetup;

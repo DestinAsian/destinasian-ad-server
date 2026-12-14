@@ -1,10 +1,7 @@
 const User = require('../models/User');
 const Account = require('../models/Account');
-const Campaign = require('../models/Campaign');
-const AdUnit = require('../models/AdUnit');
-const Inventory = require('../models/Inventory');
-const mongoose = require('mongoose');
-const { verifyTotpToken, normalizeTotpToken } = require('../utils/twoFactor');
+const AccountMembership = require('../models/AccountMembership');
+const { isSystemAdmin, systemSessionAuthorized } = require('../services/accountAuthorizationService');
 const { validatePassword } = require('../utils/passwordPolicy');
 const { logSecurityEvent } = require('../services/securityAuditService');
 const { revokeAllUserSessions } = require('../services/authSessionService');
@@ -34,11 +31,13 @@ const toSafeUser = (user) => ({
   updatedAt: user.updatedAt
 });
 
-const ensureEditorRole = (user) => normalizeRole(user.role) === 'editor';
+const ensureEditorRole = (user) => normalizeRole(user.role) === 'editor' && !isSystemAdmin(user);
+const sessionVersionFilter = (user) => user.tokenVersion || { $in: [0, null] };
 
 exports.getUsers = async (req, res) => {
   try {
-    const users = await User.find({})
+    const filter = systemSessionAuthorized(req.user, req.auth) ? {} : { _id: req.user._id };
+    const users = await User.find(filter)
       .sort({ createdAt: 1 })
       .select('-password -resetPasswordToken -resetPasswordExpire')
       .populate('accounts', '_id name');
@@ -268,7 +267,7 @@ exports.updateUser = async (req, res) => {
       });
     }
 
-    const requesterIsOwner = req.user.role === 'owner';
+    const requesterIsOwner = systemSessionAuthorized(req.user, req.auth);
     const isSelf = String(targetUser._id) === String(req.user.id);
 
     if (!requesterIsOwner && !isSelf) {
@@ -423,8 +422,27 @@ exports.updateUserStatus = async (req, res) => {
       });
     }
 
-    targetUser.isActive = nextActive;
-    await targetUser.save();
+    if (targetUser.isActive !== nextActive) {
+      if (!nextActive) {
+        const ownedAccount = await Account.exists({ owner: targetUser._id });
+        const ownerMembership = await AccountMembership.exists({
+          userId: targetUser._id, role: 'owner', status: { $in: ['active', 'pending'] }
+        });
+        if (ownedAccount || ownerMembership) {
+          return res.status(409).json({
+            success: false, code: 'USER_OWNS_ACCOUNT',
+            message: 'Resolve account ownership before disabling this user.'
+          });
+        }
+      }
+      const update = await User.updateOne({
+        _id: targetUser._id, tokenVersion: sessionVersionFilter(targetUser)
+      }, { $set: { isActive: nextActive }, $inc: { tokenVersion: 1 } });
+      if (!update.matchedCount) {
+        return res.status(409).json({ success: false, message: 'User access changed. Reload and try again.' });
+      }
+      await revokeAllUserSessions(targetUser._id);
+    }
 
     const refreshed = await User.findById(targetUser._id)
       .select('-password -resetPasswordToken -resetPasswordExpire')
@@ -460,17 +478,34 @@ exports.deleteUser = async (req, res) => {
       });
     }
 
-    const accounts = await Account.find({ owner: targetUser._id }).select('_id');
-    const accountIds = accounts.map((account) => account._id);
+    const linkedAccount = await Account.exists({
+      $or: [{ owner: targetUser._id }, { 'sharedUsers.user': targetUser._id }]
+    });
 
-    if (accountIds.length > 0) {
-      await AdUnit.deleteMany({ account: { $in: accountIds } });
-      await Campaign.deleteMany({ account: { $in: accountIds } });
-      await Inventory.deleteMany({ account: { $in: accountIds } });
-      await Account.deleteMany({ _id: { $in: accountIds } });
+    const membership = await AccountMembership.exists({
+      userId: targetUser._id, status: { $in: ['active', 'pending'] }
+    });
+
+    if (linkedAccount || membership) {
+      return res.status(409).json({
+        success: false,
+        code: 'USER_HAS_ACCOUNT_ACCESS',
+        message: 'This user owns or has access to an account. Resolve ownership or remove account access before deleting the user.'
+      });
     }
 
-    await User.findByIdAndDelete(targetUser._id);
+    const deleted = await User.findOneAndDelete({
+      _id: targetUser._id,
+      role: { $nin: ['owner', 'admin'] },
+      systemRole: { $ne: 'platform_admin' },
+      tokenVersion: sessionVersionFilter(targetUser)
+    });
+    if (!deleted) {
+      return res.status(409).json({
+        success: false,
+        message: 'This user changed or was already deleted. Refresh the list and try again.'
+      });
+    }
 
     res.json({
       success: true,
@@ -481,156 +516,5 @@ exports.deleteUser = async (req, res) => {
       success: false,
       message: 'Failed to delete user'
     });
-  }
-};
-
-exports.reassignOwner = async (req, res) => {
-  const session = await mongoose.startSession();
-  try {
-    const { targetEmail, currentPassword, twoFactorToken, confirmationText } = req.body;
-    const normalizedTargetEmail = normalizeEmail(targetEmail);
-    const normalizedTwoFactorToken = normalizeTotpToken(twoFactorToken);
-
-    if (!normalizedTargetEmail || !currentPassword || !normalizedTwoFactorToken || !confirmationText) {
-      return res.status(400).json({
-        success: false,
-        message: 'Target email, current password, two-factor code, and confirmation text are required.'
-      });
-    }
-
-    if (confirmationText !== 'TRANSFER OWNERSHIP') {
-      return res.status(400).json({
-        success: false,
-        message: 'Confirmation text must be exactly TRANSFER OWNERSHIP'
-      });
-    }
-
-    const currentOwner = await User.findById(req.user.id).select('+password +twoFactorSecret');
-    if (!currentOwner) {
-      return res.status(404).json({
-        success: false,
-        message: 'Owner account not found'
-      });
-    }
-
-    if (normalizeRole(currentOwner.role) !== 'owner') {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to perform this action.'
-      });
-    }
-
-    if (normalizeEmail(currentOwner.email) === normalizedTargetEmail) {
-      return res.status(400).json({
-        success: false,
-        message: 'Target email must be different from the current owner email.'
-      });
-    }
-
-    const passwordValid = await currentOwner.matchPassword(currentPassword);
-    if (!passwordValid) {
-      return res.status(401).json({
-        success: false,
-        message: 'Current password is incorrect'
-      });
-    }
-
-    if (!currentOwner.twoFactorEnabled || !currentOwner.twoFactorSecret) {
-      return res.status(403).json({
-        success: false,
-        message: 'Owner two-factor authentication must be enabled before ownership transfer.'
-      });
-    }
-
-    const twoFactorValid = verifyTotpToken({
-      secret: currentOwner.twoFactorSecret,
-      token: normalizedTwoFactorToken
-    });
-    if (!twoFactorValid) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid two-factor code.'
-      });
-    }
-
-    const targetUser = await User.findOne({ email: normalizedTargetEmail });
-    if (!targetUser) {
-      return res.status(404).json({
-        success: false,
-        message: 'Target user must exist before ownership can be transferred'
-      });
-    }
-
-    if (targetUser.isActive === false) {
-      return res.status(400).json({
-        success: false,
-        message: 'Target user is disabled.'
-      });
-    }
-
-    if (normalizeRole(targetUser.role) !== 'editor') {
-      return res.status(400).json({
-        success: false,
-        message: 'Target user must be an active editor.'
-      });
-    }
-
-    await session.withTransaction(async () => {
-      await User.updateOne(
-        { _id: currentOwner._id },
-        {
-          $set: {
-            role: 'editor',
-            twoFactorLastVerifiedAt: new Date()
-          },
-          $inc: { tokenVersion: 1 }
-        },
-        { session }
-      );
-
-      await User.updateOne(
-        { _id: targetUser._id },
-        {
-          $set: {
-            role: 'owner'
-          },
-          $unset: {
-            twoFactorLastVerifiedAt: ''
-          },
-          $inc: { tokenVersion: 1 }
-        },
-        { session }
-      );
-    });
-
-    const [updatedPreviousOwner, updatedNewOwner] = await Promise.all([
-      User.findById(currentOwner._id).select('-password -resetPasswordToken -resetPasswordExpire').populate('accounts', '_id name'),
-      User.findById(targetUser._id).select('-password -resetPasswordToken -resetPasswordExpire').populate('accounts', '_id name')
-    ]);
-
-    console.info(
-      `[ownership-transfer] previousOwner=${currentOwner._id} newOwner=${targetUser._id} targetEmail=${normalizedTargetEmail}`
-    );
-
-    res.json({
-      success: true,
-      message: 'Ownership transferred successfully.',
-      previousOwner: toSafeUser(updatedPreviousOwner),
-      newOwner: toSafeUser(updatedNewOwner)
-    });
-  } catch (error) {
-    if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: 'Ownership transfer failed because another owner already exists.'
-      });
-    }
-
-    res.status(400).json({
-      success: false,
-      message: error.message || 'Failed to transfer ownership'
-    });
-  } finally {
-    await session.endSession();
   }
 };

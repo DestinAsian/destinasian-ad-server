@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '../components/Modal';
+import OwnerTwoFactorDialog from '../components/OwnerTwoFactorDialog';
 import { useAuth } from '../contexts/AuthContext';
 import { userAPI } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
-import { useConfirm } from '../contexts/ConfirmContext';
 import { getApiErrorMessage } from '../utils/apiError';
 import '../styles/Users.css';
 
@@ -14,22 +14,14 @@ const emptyCreateForm = {
   passwordConfirm: ''
 };
 
-const emptyTransferForm = {
-  targetEmail: '',
-  currentPassword: '',
-  twoFactorToken: '',
-  confirmationText: ''
-};
-
 function Users() {
   const { user, updateCurrentUser, logout } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
-  const [ownerDialog, setOwnerDialog] = useState(null);
+  const [isCreateEditorOpen, setCreateEditorOpen] = useState(false);
   const { notifyError: setError, notifySuccess: setSuccessMessage } = useToast();
-  const confirmAction = useConfirm();
 
   const [createForm, setCreateForm] = useState(emptyCreateForm);
   const [profileForm, setProfileForm] = useState({ name: '', email: '' });
@@ -43,11 +35,9 @@ function Users() {
   const [editForm, setEditForm] = useState({ name: '', email: '' });
   const [resetPasswordUserId, setResetPasswordUserId] = useState(null);
   const [resetPasswordForm, setResetPasswordForm] = useState({ newPassword: '', passwordConfirm: '' });
-  const [ownerActionTwoFactorToken, setOwnerActionTwoFactorToken] = useState('');
-  const [transferForm, setTransferForm] = useState(emptyTransferForm);
+  const [ownerVerification, setOwnerVerification] = useState(null);
 
   const isOwner = user?.role === 'owner';
-  const creatingEditor = ownerDialog === 'create';
 
   useEffect(() => {
     if (user) {
@@ -108,7 +98,7 @@ function Users() {
       showSuccess('User created successfully.');
       await loadUsers({ silent: true });
       setCreateForm(emptyCreateForm);
-      setOwnerDialog(null);
+      setCreateEditorOpen(false);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to create user'));
     } finally {
@@ -187,91 +177,69 @@ function Users() {
     }
   };
 
-  const handleToggleStatus = async (targetUser) => {
-    if (pendingAction) return;
+  const verifyOwnerAction = (options, pending, action) => {
+    if (pendingAction || ownerVerification) return;
     setError('');
-    try {
-      setPendingAction({ type: 'status', id: targetUser.id });
-      const nextStatus = targetUser.isActive ? 'disabled' : 'active';
-      await userAPI.updateStatus(targetUser.id, {
-        status: nextStatus,
-        twoFactorToken: ownerActionTwoFactorToken
-      });
+    setOwnerVerification({
+      ...options,
+      onVerify: async (twoFactorToken) => {
+        setPendingAction(pending);
+        try {
+          await action(twoFactorToken);
+        } finally {
+          setPendingAction(null);
+        }
+      }
+    });
+  };
+
+  const handleToggleStatus = (targetUser) => {
+    const nextStatus = targetUser.isActive ? 'disabled' : 'active';
+    const verb = targetUser.isActive ? 'Disable' : 'Activate';
+    verifyOwnerAction({
+      message: `Enter your authenticator code to ${verb.toLowerCase()} "${targetUser.name}".`,
+      confirmLabel: `Verify & ${verb}`,
+      failure: 'Failed to update user status.'
+    }, { type: 'status', id: targetUser.id }, async (twoFactorToken) => {
+      await userAPI.updateStatus(targetUser.id, { status: nextStatus, twoFactorToken });
       showSuccess('User updated successfully.');
       await loadUsers({ silent: true });
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to update user status'));
-    } finally {
-      setPendingAction(null);
-    }
-  };
-
-  const handleDeleteUser = async (targetUser) => {
-    const confirmed = await confirmAction({
-      title: 'Delete user?',
-      message: `The user "${targetUser.name}" will be permanently deleted.`,
-      confirmLabel: 'Delete user',
-      compactActions: true,
-      danger: true
     });
-    if (!confirmed) return;
-    if (pendingAction) return;
-    setError('');
-    try {
-      setPendingAction({ type: 'delete', id: targetUser.id });
-      await userAPI.delete(targetUser.id, { twoFactorToken: ownerActionTwoFactorToken });
-      showSuccess('User deleted successfully.');
-      await loadUsers({ silent: true });
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to delete user'));
-    } finally {
-      setPendingAction(null);
-    }
   };
 
-  const handleOwnerResetPassword = async (targetUserId) => {
-    if (pendingAction) return;
-    setError('');
-    try {
-      setPendingAction({ type: 'reset-password', id: targetUserId });
-      await userAPI.updatePassword(targetUserId, {
-        ...resetPasswordForm,
-        twoFactorToken: ownerActionTwoFactorToken
-      });
+  const handleDeleteUser = (targetUser) => verifyOwnerAction({
+    message: `The user "${targetUser.name}" will be permanently deleted. Enter your authenticator code to confirm.`,
+    confirmLabel: 'Verify & Delete',
+    failure: 'Failed to delete user.',
+    danger: true
+  }, { type: 'delete', id: targetUser.id }, async (twoFactorToken) => {
+    await userAPI.delete(targetUser.id, { twoFactorToken });
+    showSuccess('User deleted successfully.');
+    await loadUsers({ silent: true });
+  });
+
+  const handleOwnerResetPassword = (targetUserId) => {
+    const { newPassword, passwordConfirm } = resetPasswordForm;
+    if (newPassword.length < 12 || newPassword.length > 128 || newPassword !== passwordConfirm) {
+      setError('Enter matching passwords between 12 and 128 characters.');
+      return;
+    }
+    verifyOwnerAction({
+      message: 'Enter your authenticator code to reset this editor’s password.',
+      confirmLabel: 'Verify & Reset',
+      failure: 'Failed to update password.'
+    }, { type: 'reset-password', id: targetUserId }, async (twoFactorToken) => {
+      await userAPI.updatePassword(targetUserId, { ...resetPasswordForm, twoFactorToken });
       setResetPasswordUserId(null);
       setResetPasswordForm({ newPassword: '', passwordConfirm: '' });
       showSuccess('Password updated successfully.');
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to update password'));
-    } finally {
-      setPendingAction(null);
-    }
+    });
   };
 
-  const handleTransferOwnership = async (e) => {
-    e.preventDefault();
+  const closeCreateEditor = () => {
     if (pendingAction) return;
-    setError('');
-
-    try {
-      setPendingAction({ type: 'transfer', id: user?.id });
-      await userAPI.reassignOwner(transferForm);
-      showSuccess('Ownership transferred successfully. You will be logged out.');
-      setTransferForm(emptyTransferForm);
-      setOwnerDialog(null);
-      setTimeout(() => logout(), 1500);
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to transfer ownership'));
-    } finally {
-      setPendingAction(null);
-    }
-  };
-
-  const closeOwnerDialog = () => {
-    if (pendingAction) return;
-    if (creatingEditor) setCreateForm(emptyCreateForm);
-    else setTransferForm(emptyTransferForm);
-    setOwnerDialog(null);
+    setCreateForm(emptyCreateForm);
+    setCreateEditorOpen(false);
   };
 
   if (loading) return <div className="loading">Loading users...</div>;
@@ -288,18 +256,9 @@ function Users() {
                 className="btn btn-primary"
                 aria-haspopup="dialog"
                 disabled={Boolean(pendingAction)}
-                onClick={() => setOwnerDialog('create')}
+                onClick={() => setCreateEditorOpen(true)}
               >
                 Add Editor
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                aria-haspopup="dialog"
-                disabled={Boolean(pendingAction)}
-                onClick={() => setOwnerDialog('transfer')}
-              >
-                Transfer Ownership
               </button>
             </div>
           )}
@@ -310,22 +269,6 @@ function Users() {
 
       <section className="users-card">
         <h3>All Users</h3>
-        {isOwner && (
-          <div className="users-owner-action-token">
-            <label htmlFor="users-owner-2fa">Owner 2FA code for sensitive actions:</label>
-            <input
-              id="users-owner-2fa"
-              type="text"
-              value={ownerActionTwoFactorToken}
-              onChange={(e) => setOwnerActionTwoFactorToken(e.target.value)}
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              placeholder="6-digit code"
-              autoComplete="one-time-code"
-            />
-          </div>
-        )}
         <div className="users-table-wrap">
           <table className="users-table" role="table" aria-label="All Users">
             <thead>
@@ -551,115 +494,59 @@ function Users() {
         </form>
       </section>
 
-      {isOwner && ownerDialog && (
+      {isOwner && isCreateEditorOpen && (
         <Modal
           isOpen
-          title={creatingEditor ? 'Add Editor' : 'Transfer Ownership'}
+          title="Add Editor"
           fullScreen={false}
           contentClassName="editor-panel-modal users-owner-modal"
-          onClose={closeOwnerDialog}
+          onClose={closeCreateEditor}
         >
-          {!creatingEditor && (
-            <p className="users-note">
-              This will demote your account to editor and assign owner to an existing active editor account.
-              The new owner will be required to complete 2FA setup if not already enabled.
-            </p>
-          )}
-          <form onSubmit={creatingEditor ? handleCreateEditor : handleTransferOwnership}>
+          <form onSubmit={handleCreateEditor}>
             <fieldset className="users-form-grid" disabled={Boolean(pendingAction)}>
-              {creatingEditor ? (
-                <>
-                  <label className="users-field">
-                    <span>Name</span>
-                    <input
-                      type="text"
-                      value={createForm.name}
-                      onChange={(e) => setCreateForm((prev) => ({ ...prev, name: e.target.value }))}
-                      required
-                    />
-                  </label>
-                  <label className="users-field">
-                    <span>Email</span>
-                    <input
-                      type="email"
-                      value={createForm.email}
-                      onChange={(e) => setCreateForm((prev) => ({ ...prev, email: e.target.value }))}
-                      required
-                      autoComplete="email"
-                    />
-                  </label>
-                  <label className="users-field">
-                    <span>Temporary password</span>
-                    <input
-                      type="password"
-                      value={createForm.password}
-                      onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
-                      required
-                      minLength={12}
-                      maxLength={128}
-                      autoComplete="new-password"
-                    />
-                  </label>
-                  <label className="users-field">
-                    <span>Confirm temporary password</span>
-                    <input
-                      type="password"
-                      value={createForm.passwordConfirm}
-                      onChange={(e) => setCreateForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
-                      required
-                      minLength={12}
-                      maxLength={128}
-                      autoComplete="new-password"
-                    />
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="users-field">
-                    <span>Target editor email</span>
-                    <input
-                      type="email"
-                      value={transferForm.targetEmail}
-                      onChange={(e) => setTransferForm((prev) => ({ ...prev, targetEmail: e.target.value }))}
-                      required
-                      autoComplete="email"
-                    />
-                  </label>
-                  <label className="users-field">
-                    <span>Current owner password</span>
-                    <input
-                      type="password"
-                      value={transferForm.currentPassword}
-                      onChange={(e) => setTransferForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
-                      required
-                      autoComplete="current-password"
-                    />
-                  </label>
-                  <label className="users-field">
-                    <span>Current owner 2FA code</span>
-                    <input
-                      type="text"
-                      value={transferForm.twoFactorToken}
-                      onChange={(e) => setTransferForm((prev) => ({ ...prev, twoFactorToken: e.target.value }))}
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      required
-                      autoComplete="one-time-code"
-                    />
-                  </label>
-                  <label className="users-field">
-                    <span>Confirmation</span>
-                    <input
-                      type="text"
-                      value={transferForm.confirmationText}
-                      onChange={(e) => setTransferForm((prev) => ({ ...prev, confirmationText: e.target.value }))}
-                      placeholder='Type "TRANSFER OWNERSHIP"'
-                      required
-                    />
-                  </label>
-                </>
-              )}
+              <label className="users-field">
+                <span>Name</span>
+                <input
+                  type="text"
+                  value={createForm.name}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, name: e.target.value }))}
+                  required
+                />
+              </label>
+              <label className="users-field">
+                <span>Email</span>
+                <input
+                  type="email"
+                  value={createForm.email}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, email: e.target.value }))}
+                  required
+                  autoComplete="email"
+                />
+              </label>
+              <label className="users-field">
+                <span>Temporary password</span>
+                <input
+                  type="password"
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                />
+              </label>
+              <label className="users-field">
+                <span>Confirm temporary password</span>
+                <input
+                  type="password"
+                  value={createForm.passwordConfirm}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                />
+              </label>
             </fieldset>
             <div className="users-owner-actions">
               <button
@@ -667,14 +554,12 @@ function Users() {
                 className="btn btn-primary"
                 disabled={Boolean(pendingAction)}
               >
-                {creatingEditor
-                  ? (pendingAction?.type === 'create' ? 'Creating…' : 'Create Editor')
-                  : (pendingAction?.type === 'transfer' ? 'Transferring…' : 'Transfer Ownership')}
+                {pendingAction?.type === 'create' ? 'Creating…' : 'Create Editor'}
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={closeOwnerDialog}
+                onClick={closeCreateEditor}
                 disabled={Boolean(pendingAction)}
               >
                 Cancel
@@ -683,6 +568,7 @@ function Users() {
           </form>
         </Modal>
       )}
+      {ownerVerification && <OwnerTwoFactorDialog request={ownerVerification} onClose={() => setOwnerVerification(null)} />}
     </main>
   );
 }

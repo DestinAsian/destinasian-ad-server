@@ -165,7 +165,9 @@ axiosInstance.interceptors.response.use(
       || requestUrl.includes('/auth/refresh')
       || requestUrl.includes('/auth/logout');
 
-    if (error.response?.status === 401 && !originalRequest._authRetried && !isAuthLifecycleRequest) {
+    const ownerVerificationRejected = ['OWNER_PASSWORD_INVALID', 'OWNER_2FA_INVALID'].includes(error.response?.data?.code);
+
+    if (error.response?.status === 401 && !originalRequest._authRetried && !isAuthLifecycleRequest && !ownerVerificationRejected) {
       originalRequest._authRetried = true;
       try {
         await refreshSessionWithFetch(originalRequest._refreshRevision);
@@ -207,6 +209,7 @@ const reportAdminPath = '/v1/reports/admin';
 export const reportIntegrationAPI = {
   get: (signal) => axiosInstance.get(reportAdminPath, { signal }),
   createToken: (data) => axiosInstance.post(reportAdminPath + '/tokens', data),
+  adoptToken: (id, data) => axiosInstance.post(reportAdminPath + '/tokens/' + id + '/adopt', data),
   revokeToken: (id, data) => axiosInstance.delete(reportAdminPath + '/tokens/' + id, { data })
 };
 
@@ -267,6 +270,9 @@ export const accountAPI = {
   update: (id, data) => axiosInstance.put(`/accounts/${id}`, data),
   delete: (id) => axiosInstance.delete(`/accounts/${id}`),
   syncShare: (id, data) => axiosInstance.put(`/accounts/${id}/share`, data),
+  getMembers: (id, signal) => axiosInstance.get(`/accounts/${id}/members`, { signal }),
+  addOwner: (id, data) => axiosInstance.post(`/accounts/${id}/members/owners`, data),
+  removeOwner: (id, userId, data) => axiosInstance.delete(`/accounts/${id}/members/owners/${userId}`, { data }),
 };
 
 export const inventoryAPI = {
@@ -281,7 +287,6 @@ export const userAPI = {
   create: (data) => axiosInstance.post('/users', data),
   updateMe: (data) => axiosInstance.patch('/users/me', data),
   updateMyPassword: (data) => axiosInstance.patch('/users/me/password', data),
-  reassignOwner: (data) => axiosInstance.post('/users/reassign-owner', data),
   update: (id, data) => axiosInstance.patch(`/users/${id}`, data),
   updatePassword: (id, data) => axiosInstance.patch(`/users/${id}/password`, data),
   updateStatus: (id, data) => axiosInstance.patch(`/users/${id}/status`, data),

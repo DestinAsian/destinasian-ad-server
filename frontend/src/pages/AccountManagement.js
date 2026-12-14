@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import Modal from '../components/Modal';
+import AccountOwnersDialog from '../components/AccountOwnersDialog';
+import TwoFactorSetup from './TwoFactorSetup';
 import { accountAPI, userAPI } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
@@ -10,7 +12,7 @@ import '../styles/Users.css';
 import '../styles/AccountManagement.css';
 
 function AccountManagement() {
-  const { user, updateAvailableAccounts } = useAuth();
+  const { user, currentAccount, updateAvailableAccounts, selectAccount, logout } = useAuth();
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -23,6 +25,8 @@ function AccountManagement() {
 
   const [newAccountName, setNewAccountName] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
+  const [ownersAccount, setOwnersAccount] = useState(null);
+  const [showTwoFactorSetup, setShowTwoFactorSetup] = useState(false);
 
   const [shareModalAccount, setShareModalAccount] = useState(null);
   const [availableShareUsers, setAvailableShareUsers] = useState([]);
@@ -31,6 +35,7 @@ function AccountManagement() {
   const [sharingSubmitting, setSharingSubmitting] = useState(false);
 
   const isOwner = user?.role === 'owner';
+  const canCreateAccount = user?.systemRole === undefined ? isOwner : user.systemRole === 'platform_admin';
   const selectedShareUserIdSet = useMemo(
     () => new Set(selectedUserIds.map(String)),
     [selectedUserIds]
@@ -65,7 +70,8 @@ function AccountManagement() {
         ? response.data.accounts
         : (Array.isArray(response.data) ? response.data : []);
       setAccounts(rows);
-      updateAvailableAccounts(rows.map((account) => ({ id: account._id, name: account.name })));
+      updateAvailableAccounts(rows.map(({ _id, name, membershipMode, effectiveRole }) =>
+        ({ id: _id, name, membershipMode, effectiveRole })));
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load accounts'));
     } finally {
@@ -77,6 +83,27 @@ function AccountManagement() {
   useEffect(() => {
     fetchAccounts();
   }, [fetchAccounts]);
+
+  useEffect(() => {
+    if (ownersAccount && ownersAccount._id !== currentAccount?.id) setOwnersAccount(null);
+  }, [ownersAccount, currentAccount?.id]);
+
+  const openOwners = async (account) => {
+    if (pendingAction) return;
+    if (account._id !== currentAccount?.id) {
+      setPendingAction({ type: 'owners', id: account._id });
+      try {
+        const result = await selectAccount(account._id);
+        if (!result.success) {
+          setError(result.error || 'Unable to select this account.');
+          return;
+        }
+      } finally {
+        setPendingAction(null);
+      }
+    }
+    setOwnersAccount(account);
+  };
 
   const showSuccess = (message) => {
     setSuccessMessage(message);
@@ -226,10 +253,13 @@ function AccountManagement() {
           <h2>My Accounts</h2>
           <p>Manage account access, sharing, and view banner ads and ad channels for each account.</p>
         </div>
+        {user?.twoFactorEnabled === false && <button type="button" className="btn btn-secondary"
+          onClick={() => setShowTwoFactorSetup(true)}>Enable 2FA</button>}
         {refreshing && <span className="users-refresh-status">Refreshing…</span>}
       </header>
+      {showTwoFactorSetup && <TwoFactorSetup onDismiss={() => setShowTwoFactorSetup(false)} />}
 
-      {isOwner && (
+      {canCreateAccount && (
         <section className="account-create-card users-card">
           <h3>Add Account</h3>
           <form className="account-create-form" onSubmit={handleCreateAccount}>
@@ -254,7 +284,9 @@ function AccountManagement() {
         <div className="accounts-grid">
           {sortedAccounts.map((account) => {
           const isOwnerOfAccount = String(account?.owner?._id || '') === String(user?.id || '');
-          const canManageAccount = isOwner && (account.accessLevel === 'owner' || isOwnerOfAccount);
+          const canonical = account.membershipMode === 'canonical';
+          const canManageOwners = canonical && account.effectiveRole === 'owner';
+          const canShareLegacy = !canonical && isOwner && (account.accessLevel === 'owner' || isOwnerOfAccount);
           const summary = account.summary || {};
           const sharedUsers = Array.isArray(account.sharedUsers) ? account.sharedUsers : [];
 
@@ -298,12 +330,16 @@ function AccountManagement() {
               <div className="account-card-body">
                 <dl className="account-details">
                   <div className="account-info">
-                    <dt className="label">Owner</dt>
+                    <dt className="label">{canonical ? 'Primary Owner' : 'Owner'}</dt>
                     <dd className="value">{account.owner?.email || account.email || '-'}</dd>
                   </div>
                   <div className="account-info">
-                    <dt className="label">Shared Users</dt>
-                    <dd className="value">{summary.sharedUsersCount || sharedUsers.length || 0}</dd>
+                    <dt className="label">{canonical ? 'Your access' : 'Shared Users'}</dt>
+                    <dd className="value">
+                      {canonical ? (
+                        <span className="account-role-badge">{canManageOwners ? 'Owner' : 'Editor'}</span>
+                      ) : (summary.sharedUsersCount || sharedUsers.length || 0)}
+                    </dd>
                   </div>
                   <div className="account-info">
                     <dt className="label">Created</dt>
@@ -334,7 +370,7 @@ function AccountManagement() {
                   </div>
                 </div>
 
-                {canManageAccount && (
+                {canShareLegacy && (
                   <div className="share-section">
                     <h4>Shared Access</h4>
                     {sharedUsers.length === 0 && <p className="share-empty">No shared users yet.</p>}
@@ -348,16 +384,23 @@ function AccountManagement() {
                 )}
               </div>
 
-              {editingId !== account._id && (
+              {editingId !== account._id && (!canonical || canManageOwners) && (
                 <div className="account-card-footer">
                   <button
+                    type="button"
                     className="btn btn-secondary"
                     onClick={() => handleStartEdit(account)}
                     disabled={Boolean(pendingAction)}
                   >
                     Edit Name
                   </button>
-                  {canManageAccount && (
+                  {canManageOwners && (
+                    <button type="button" className="btn btn-primary" onClick={() => openOwners(account)}
+                      disabled={Boolean(pendingAction)}>
+                      Manage Owners
+                    </button>
+                  )}
+                  {canShareLegacy && (
                     <>
                       <button
                         className="btn btn-primary"
@@ -393,6 +436,17 @@ function AccountManagement() {
           </div>
         )}
       </section>
+
+      {ownersAccount && ownersAccount._id === currentAccount?.id && (
+        <AccountOwnersDialog key={ownersAccount._id} account={ownersAccount} userId={user?.id}
+          onClose={() => setOwnersAccount(null)}
+          onChanged={showSuccess}
+          onSelfRemoved={() => {
+            setOwnersAccount(null);
+            showSuccess('Owner access removed. Sign in again to use your Editor access.');
+            logout();
+          }} />
+      )}
 
       <Modal
         isOpen={Boolean(shareModalAccount)}

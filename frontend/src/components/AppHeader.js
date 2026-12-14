@@ -313,7 +313,7 @@ export default function AppHeader({
               {label}
             </button>
           ))}
-          {user?.role === "owner" && (
+          {(currentAccount?.effectiveRole ?? user?.role) === "owner" && (
             <button
               type="button"
               className="app-nav-dropdown-item"

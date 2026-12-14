@@ -1,6 +1,9 @@
 const express = require('express');
 const { createHash, randomBytes } = require('node:crypto');
 const Account = require('../models/Account');
+const { sameId } = require('../services/accountAuthorizationService');
+const { verifyAccountOwnerStepUp } = require('../services/accountMembershipService');
+const { runAtomicMutation } = require('../services/transactionService');
 const ReportToken = require('../models/ReportToken');
 const User = require('../models/User');
 const { protect, requireOwnerWith2FA, requireAccountAccess, requireFreshOwnerTwoFactor } = require('../middleware/auth');
@@ -11,6 +14,9 @@ const router = express.Router();
 const digest = (token) => createHash('sha256').update(token).digest('hex');
 const TOKEN_LIFETIME = 90 * DAY;
 const objectId = /^[a-f\d]{24}$/i;
+const activeLegacyIssuer = (userId) => ({
+  _id: userId, role: { $in: ['owner', 'admin'] }, isActive: { $ne: false }, twoFactorEnabled: true
+});
 
 function respond(handler) {
   return (req, res, next) => Promise.resolve().then(() => handler(req, res, next)).catch((error) => {
@@ -33,7 +39,7 @@ const readPerformance = respond(async (req, res) => {
   if (!token) throw reportError(401, 'REPORT_TOKEN_REQUIRED', 'A reporting integration token is required.');
   const record = await ReportToken.findOne({
     digest: digest(token), revokedAt: null, expiresAt: { $gt: new Date() }
-  }).select('account owner').lean();
+  }).select('account owner kind approvedBy approvedAt').lean();
   if (!record) throw reportError(401, 'REPORT_TOKEN_INVALID', 'The reporting token is invalid or expired.');
 
   const { accountId } = req.params;
@@ -46,11 +52,11 @@ const readPerformance = respond(async (req, res) => {
   if ('accountId' in req.query) {
     throw reportError(400, 'REPORT_ACCOUNT_SCOPE', 'Use the account-specific URL with a matching reporting token.');
   }
-  const [account, owner] = await Promise.all([
-    Account.findOne({ _id: record.account, owner: record.owner, isActive: true }).select('name').lean(),
-    User.exists({ _id: record.owner, role: { $in: ['owner', 'admin'] }, isActive: { $ne: false }, twoFactorEnabled: true })
-  ]);
-  if (!account || !owner) throw reportError(401, 'REPORT_TOKEN_INVALID', 'The reporting token is invalid or expired.');
+  const account = await Account.findOne({ _id: record.account, isActive: true }).select('name owner').lean();
+  const allowed = record.kind === 'account'
+    ? Boolean(record.approvedBy && record.approvedAt)
+    : Boolean(account && sameId(account.owner, record.owner) && await User.exists(activeLegacyIssuer(record.owner)));
+  if (!account || !allowed) throw reportError(401, 'REPORT_TOKEN_INVALID', 'The reporting token is invalid or expired.');
 
   const query = parseReportQuery(req.query);
   const report = await loadReport(account, query);
@@ -73,31 +79,98 @@ function requireExpectedAccount(req, res, next) {
   next();
 }
 
-router.use('/admin', protect, requireOwnerSession, requireOwnerWith2FA, requireAccountAccess);
+const isCanonical = (req) => req.currentAccount.membershipMode === 'canonical';
+const isLegacyIssuer = (req) => sameId(req.currentAccount.owner, req.user._id) && req.user.role === 'owner';
+
+function requireReportingOwner(req, res, next) {
+  if (req.accountRole !== 'owner') {
+    return res.status(403).json({ code: 'REPORT_OWNER_REQUIRED', message: 'Only an Owner of this account can manage reporting.' });
+  }
+  if (isCanonical(req)) return next();
+  return requireOwnerWith2FA(req, res, next);
+}
+
+const visibleTokens = (req) => ({
+  account: req.currentAccount._id,
+  revokedAt: null,
+  $or: [
+    { kind: 'account' },
+    ...(isLegacyIssuer(req) ? [{ kind: { $ne: 'account' }, owner: req.user._id }] : [])
+  ]
+});
+
+function reportMutation(action) {
+  return [requireExpectedAccount, respond((req, res, next) => {
+    if (isCanonical(req)) return next();
+    return requireFreshOwnerTwoFactor(req, res, next);
+  }), respond(async (req, res) => {
+    const result = isCanonical(req)
+      ? await runAtomicMutation(async (session) => {
+        // Use the same account lock as membership changes so a revoked Owner cannot issue a credential.
+        const account = await Account.findOneAndUpdate({
+          _id: req.currentAccount._id, membershipMode: 'canonical', isActive: true
+        }, { $inc: { membershipRevision: 1 } }, { session });
+        if (!account) throw reportError(409, 'REPORT_ACCOUNT_CHANGED', 'The selected account changed.');
+        await verifyAccountOwnerStepUp({
+          accountId: account._id, actor: req.user, auth: req.auth, code: req.body?.twoFactorToken, session
+        });
+        return action(req, session);
+      }, { requireTransaction: true })
+      : await action(req, null);
+    if (!result) return res.status(204).end();
+    res.status(201).json(result);
+  })];
+}
+
+router.use('/admin', protect, requireOwnerSession, requireAccountAccess, requireReportingOwner);
 
 router.get('/admin', respond(async (req, res) => {
-  const tokens = await ReportToken.find({ account: req.currentAccount._id, owner: req.user._id, revokedAt: null })
-    .sort({ createdAt: -1 }).select('label expiresAt createdAt').lean();
+  const records = await ReportToken.find(visibleTokens(req))
+    .sort({ createdAt: -1 }).select('label expiresAt createdAt kind').lean();
+  const tokens = records.map((record) => ({
+    ...record,
+    canAdopt: record.kind !== 'account' && record.expiresAt > new Date()
+  }));
   res.json({ tokens, lastClosedDate: utcDate(Date.now() - DAY) });
 }));
 
-router.post('/admin/tokens', requireExpectedAccount, respond(requireFreshOwnerTwoFactor), respond(async (req, res) => {
+router.post('/admin/tokens', ...reportMutation(async (req, session) => {
   const label = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
   if (!label || label.length > 80) throw reportError(400, 'REPORT_TOKEN_LABEL', 'Enter a name of up to 80 characters.');
   const token = 'addy_report_' + randomBytes(32).toString('base64url');
-  const record = await ReportToken.create({ label, digest: digest(token), account: req.currentAccount._id,
-    owner: req.user._id, expiresAt: new Date(Date.now() + TOKEN_LIFETIME) });
-  res.status(201).json({ token, id: record.id, label: record.label, expiresAt: record.expiresAt });
+  const [record] = await ReportToken.create([{
+    label, digest: digest(token), account: req.currentAccount._id, owner: req.user._id,
+    expiresAt: new Date(Date.now() + TOKEN_LIFETIME),
+    ...(isCanonical(req) ? { kind: 'account', approvedBy: req.user._id, approvedAt: new Date() } : {})
+  }], { session });
+  return { token, id: record.id, label: record.label, expiresAt: record.expiresAt, kind: record.kind, canAdopt: !record.kind };
 }));
 
-router.delete('/admin/tokens/:id', requireExpectedAccount, respond(requireFreshOwnerTwoFactor), respond(async (req, res) => {
+router.post('/admin/tokens/:id/adopt', ...reportMutation(async (req, session) => {
+  if (!objectId.test(req.params.id) || !isLegacyIssuer(req)
+    || !await User.exists(activeLegacyIssuer(req.user._id)).session(session)) {
+    throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'Only a currently valid token issued by you can be approved.');
+  }
+  const filter = {
+    _id: req.params.id, account: req.currentAccount._id, owner: req.user._id,
+    expiresAt: { $gt: new Date() }, revokedAt: null
+  };
+  const result = await ReportToken.updateOne(
+    { ...filter, kind: { $ne: 'account' } },
+    { $set: { kind: 'account', approvedBy: req.user._id, approvedAt: new Date() } }, { session }
+  );
+  if (!result.matchedCount && !await ReportToken.exists({ ...filter, kind: 'account' }).session(session)) {
+    throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'Only a currently valid token issued by you can be approved.');
+  }
+}));
+
+router.delete('/admin/tokens/:id', ...reportMutation(async (req, session) => {
   if (!objectId.test(req.params.id)) throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'The token was not found.');
   const result = await ReportToken.updateOne(
-    { _id: req.params.id, account: req.currentAccount._id, owner: req.user._id, revokedAt: null },
-    { $set: { revokedAt: new Date() } }
+    { ...visibleTokens(req), _id: req.params.id },
+    { $set: { revokedAt: new Date() } }, { session }
   );
   if (!result.matchedCount) throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'The token was not found.');
-  res.status(204).end();
 }));
 
 module.exports = router;

@@ -32,6 +32,10 @@ const userSchema = new mongoose.Schema(
       enum: ['owner', 'editor'],
       default: 'editor'
     },
+    systemRole: {
+      type: String,
+      enum: ['platform_admin', null]
+    },
     isActive: {
       type: Boolean,
       default: true

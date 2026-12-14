@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const Account = require('../models/Account');
+const {
+  getAccountAccess, isSystemAdmin, needsAccountTwoFactor, systemSessionAuthorized
+} = require('../services/accountAuthorizationService');
 const { verifyTotpToken, normalizeTotpToken } = require('../utils/twoFactor');
 const { JWT_SECRET } = require('../config/authSecurity');
 const { ACCESS_COOKIE_NAME } = require('../config/authCookies');
@@ -45,6 +47,9 @@ exports.protect = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
+    if (decoded.purpose) {
+      return res.status(401).json({ success: false, message: 'Complete sign-in to access this route.' });
+    }
     req.user = await User.findById(decoded.id);
 
     if (!req.user) {
@@ -66,7 +71,8 @@ exports.protect = async (req, res, next) => {
     req.auth = {
       setupOnly: Boolean(decoded.setupOnly),
       purpose: decoded.purpose || null,
-      source
+      source,
+      twoFactorVerified: decoded.twoFactorVerified === true
     };
 
     const tokenVersion = Number(decoded.tokenVersion || 0);
@@ -78,7 +84,7 @@ exports.protect = async (req, res, next) => {
       });
     }
 
-    const ownerNeedsSetup = req.user.role === 'owner' && req.user.twoFactorEnabled !== true;
+    const ownerNeedsSetup = isSystemAdmin(req.user) && req.user.twoFactorEnabled !== true;
     if (ownerNeedsSetup && !isAllowedOwnerSetupPath(req)) {
       return res.status(403).json({
         success: false,
@@ -122,7 +128,7 @@ exports.authorize = (...roles) => {
 };
 
 exports.requireOwner = (req, res, next) => {
-  if (req.user.role !== 'owner') {
+  if (!systemSessionAuthorized(req.user, req.auth)) {
     return res.status(403).json({
       success: false,
       message: 'You do not have permission to perform this action.'
@@ -133,7 +139,7 @@ exports.requireOwner = (req, res, next) => {
 };
 
 exports.requireOwnerWith2FA = (req, res, next) => {
-  if (req.user.role !== 'owner') {
+  if (!systemSessionAuthorized(req.user, req.auth)) {
     return res.status(403).json({
       success: false,
       message: 'You do not have permission to perform this action.'
@@ -152,7 +158,7 @@ exports.requireOwnerWith2FA = (req, res, next) => {
 };
 
 exports.requireFreshOwnerTwoFactor = async (req, res, next) => {
-  if (req.user.role !== 'owner') {
+  if (!systemSessionAuthorized(req.user, req.auth)) {
     return res.status(403).json({
       success: false,
       message: 'You do not have permission to perform this action.'
@@ -200,7 +206,7 @@ exports.requireFreshOwnerTwoFactor = async (req, res, next) => {
 
 exports.allowOwnerOrSelf = (idParam = 'id') => {
   return (req, res, next) => {
-    if (req.user.role === 'owner') {
+    if (systemSessionAuthorized(req.user, req.auth)) {
       return next();
     }
 
@@ -224,19 +230,25 @@ exports.requireAccountAccess = async (req, res, next) => {
       });
     }
 
-    const accountFilter = req.user.role === 'owner'
-      ? { _id: req.user.accountId, owner: req.user.id, isActive: true }
-      : { _id: req.user.accountId, 'sharedUsers.user': req.user.id, isActive: true };
-
-    const account = await Account.findOne(accountFilter).select('_id name owner');
-    if (!account) {
+    const access = await getAccountAccess(req.user, req.user.accountId);
+    if (!access) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to access this account.'
       });
     }
 
-    req.currentAccount = account;
+    if (needsAccountTwoFactor(access.account, access.role)
+      && (!req.user.twoFactorEnabled || !req.auth.twoFactorVerified)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OWNER_2FA_SESSION_REQUIRED',
+        message: 'Sign in with 2FA to access this account as an Owner.'
+      });
+    }
+
+    req.currentAccount = access.account;
+    req.accountRole = access.role;
     next();
   } catch (error) {
     return res.status(500).json({

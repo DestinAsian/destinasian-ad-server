@@ -115,3 +115,9 @@
   border-top: 1px solid var(--line-soft);
   overflow-wrap: anywhere;
 }
+
+.report-integration-token-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

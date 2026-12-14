@@ -11,13 +11,14 @@ const buildRequestMetadata = (req) => ({
   userAgentHash: hashValue(req.get?.('user-agent') || '')
 });
 
-const createAuthSession = async ({ userId, accountId, tokenVersion, req }) => {
+const createAuthSession = async ({ userId, accountId, tokenVersion, twoFactorVerified = false, req }) => {
   const refreshToken = generateRefreshToken();
   await AuthSession.create({
     tokenHash: hashValue(refreshToken),
     user: userId,
     account: accountId,
     tokenVersion: Number(tokenVersion || 0),
+    twoFactorVerified,
     expiresAt: new Date(Date.now() + REFRESH_TOKEN_MAX_AGE_MS),
     lastUsedAt: new Date(),
     ...buildRequestMetadata(req)
@@ -52,14 +53,14 @@ const getAuthSession = (refreshToken) => AuthSession.findOne({
   expiresAt: { $gt: new Date() },
 });
 
-const replaceAuthSession = async ({ currentRefreshToken, userId, accountId, tokenVersion, req }) => {
+const replaceAuthSession = async ({ currentRefreshToken, userId, accountId, tokenVersion, twoFactorVerified = false, req }) => {
   if (currentRefreshToken) {
     await AuthSession.updateOne(
       { tokenHash: hashValue(currentRefreshToken), revokedAt: { $exists: false } },
       { $set: { revokedAt: new Date() } }
     );
   }
-  return createAuthSession({ userId, accountId, tokenVersion, req });
+  return createAuthSession({ userId, accountId, tokenVersion, twoFactorVerified, req });
 };
 
 const revokeAuthSession = async (refreshToken) => {
@@ -70,10 +71,11 @@ const revokeAuthSession = async (refreshToken) => {
   );
 };
 
-const revokeAllUserSessions = async (userId) => {
+const revokeAllUserSessions = async (userId, session) => {
   await AuthSession.updateMany(
     { user: userId, revokedAt: { $exists: false } },
-    { $set: { revokedAt: new Date() } }
+    { $set: { revokedAt: new Date() } },
+    { session }
   );
 };
 

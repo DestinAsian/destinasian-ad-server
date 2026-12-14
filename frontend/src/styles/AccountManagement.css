@@ -47,7 +47,7 @@
   max-inline-size: 40rem;
 }
 
-.account-management :is(.account-create-form input, .edit-input) {
+:is(.account-management, .account-owners-modal) :is(.account-create-form input, .edit-input) {
   width: 100%;
   min-height: var(--account-input-height, var(--control-height));
   padding: var(--account-input-padding-block, 10px) 12px;
@@ -56,20 +56,20 @@
   background: #fff;
 }
 
-.account-management :is(.account-create-form input, .edit-input):enabled:is(:hover, :focus) {
+:is(.account-management, .account-owners-modal) :is(.account-create-form input, .edit-input):enabled:is(:hover, :focus) {
   outline: none;
   border-width: 2px;
   padding: calc(var(--account-input-padding-block, 10px) - 1px) 11px;
   box-shadow: none;
 }
 
-.account-management .btn-danger {
+:is(.account-management, .account-owners-modal) .btn-danger {
   border-color: var(--button-danger-bg);
   background: var(--button-danger-bg);
   color: #fff;
 }
 
-.account-management .btn-danger:hover:not(:disabled) {
+:is(.account-management, .account-owners-modal) .btn-danger:hover:not(:disabled) {
   border-color: var(--button-danger-hover-bg);
   background: var(--button-danger-hover-bg);
   color: #fff;
@@ -411,5 +411,96 @@
 
   .account-card .account-card-footer > .btn {
     min-inline-size: max-content;
+  }
+}
+
+.modal-overlay:has(> .account-owners-modal) {
+  inset-block-start: var(--app-header-bottom, 0px);
+  align-items: flex-start;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.modal-content.account-owners-modal {
+  --account-input-height: var(--control-height-sm);
+  width: min(100%, 36rem);
+  max-height: 100%;
+  border: 1px solid var(--line-strong, #000);
+  border-block-start: 0;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  box-shadow: none;
+  animation-name: fadeIn;
+}
+
+.account-owners-modal > :is(.modal-header, .modal-body) {
+  padding: var(--space-3) var(--space-4);
+}
+
+.account-owners-modal .modal-close {
+  background: #000;
+  color: #fff;
+}
+
+.account-owners-modal :is(.account-create-form > .btn, .account-owner-actions > .btn) {
+  min-height: var(--account-input-height);
+}
+
+.account-role-badge {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  color: var(--ink-strong);
+  font-size: var(--text-compact);
+  line-height: 1.25;
+}
+
+.account-owner-list {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line-soft);
+  list-style: none;
+}
+
+.account-owner-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.account-owner-row + .account-owner-row {
+  border-block-start: 1px solid var(--line-soft);
+}
+
+.account-owner-identity {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail);
+}
+
+.account-owner-identity > span,
+.account-owner-message {
+  color: var(--ink-muted);
+}
+
+.account-owner-message {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-detail);
+}
+
+.account-owner-message.account-owner-error {
+  color: var(--danger-text, #b42318);
+}
+
+@media (max-width: 420px) {
+  .account-owners-modal .account-create-form > .btn {
+    justify-self: stretch;
+  }
+
+  .account-owner-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
   }
 }

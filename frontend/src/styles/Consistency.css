@@ -566,8 +566,7 @@ body {
   .form-group > label,
   .inventory-field > span,
   .account-list-label,
-  .share-modal-label,
-  .users-owner-action-token label
+  .share-modal-label
 ) {
   color: var(--ink-body);
 }

@@ -14,7 +14,7 @@ export function getReportApiUrl(accountId, origin) {
 export default function ReportIntegrations() {
   const { currentAccount, user } = useAuth();
   const accountId = currentAccount?.id;
-  const owner = user?.role === 'owner';
+  const owner = (currentAccount?.effectiveRole ?? user?.role) === 'owner';
   const [details, setDetails] = useState(null);
   const [label, setLabel] = useState('');
   const [token, setToken] = useState('');
@@ -59,6 +59,20 @@ export default function ReportIntegrations() {
     });
   };
 
+  const adoptToken = (entry) => verify({
+    message: `Approve ${entry.label} as an account token. Its value and expiry stay the same, and n8n can keep using it if its original issuer loses Owner access.`,
+    confirmLabel: 'Verify & Approve'
+  }, async (accountGuard) => {
+    await reportIntegrationAPI.adoptToken(entry._id, accountGuard);
+    setDetails((previous) => ({
+      ...previous,
+      tokens: previous.tokens.map((tokenEntry) => tokenEntry._id === entry._id
+        ? { ...tokenEntry, kind: 'account', canAdopt: false }
+        : tokenEntry)
+    }));
+    setFeedback('Account token approved. The existing n8n credential remains valid until expiry or revocation.');
+  });
+
   const revokeToken = (entry) => verify({
     message: `Enter your authenticator code to revoke ${entry.label}. The token will lose access to reports.`,
     confirmLabel: 'Verify & Revoke',
@@ -102,9 +116,20 @@ export default function ReportIntegrations() {
           </div>}
           {details.tokens.length > 0 && <ul className="report-integration-list" aria-label="Integration tokens">
             {details.tokens.map((entry) => <li key={entry._id} className="report-integration-token-row">
-              <div><strong>{entry.label}</strong><p className="report-integration-note">Expires {formatDate.format(new Date(entry.expiresAt))}</p></div>
-              <button type="button" className="btn btn-secondary" disabled={Boolean(ownerVerification)}
-                aria-label={`Revoke ${entry.label}`} onClick={() => revokeToken(entry)}>Revoke</button>
+              <div>
+                <strong>{entry.label}</strong>
+                <p className="report-integration-note">
+                  {entry.kind === 'account' && 'Account token · '}Expires {formatDate.format(new Date(entry.expiresAt))}
+                </p>
+              </div>
+              <div className="report-integration-token-actions">
+                {entry.canAdopt && <button type="button" className="btn btn-secondary" disabled={Boolean(ownerVerification)}
+                  aria-label={`Approve ${entry.label} as account token`} onClick={() => adoptToken(entry)}>
+                  Approve as Account Token
+                </button>}
+                <button type="button" className="btn btn-secondary" disabled={Boolean(ownerVerification)}
+                  aria-label={`Revoke ${entry.label}`} onClick={() => revokeToken(entry)}>Revoke</button>
+              </div>
             </li>)}
           </ul>}
         </section>

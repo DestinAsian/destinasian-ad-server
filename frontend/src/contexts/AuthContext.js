@@ -266,7 +266,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const updateCurrentUser = (nextUser) => {
-    setUser({ ...nextUser, role: normalizeRole(nextUser?.role) });
+    setUser((previous) => ({ ...previous, ...nextUser, role: normalizeRole(nextUser?.role ?? previous?.role) }));
   };
 
   const value = {

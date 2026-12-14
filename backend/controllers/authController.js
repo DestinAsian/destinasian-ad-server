@@ -13,6 +13,8 @@ const {
   clearAuthCookies
 } = require('../config/authCookies');
 const { validatePassword } = require('../utils/passwordPolicy');
+const { listAccessibleAccounts, isSystemAdmin, needsAccountTwoFactor, sameId } = require('../services/accountAuthorizationService');
+const { createCanonicalAccount } = require('../services/accountMembershipService');
 const {
   consumeAuthRateLimit,
   clearAuthRateLimit,
@@ -65,7 +67,6 @@ const normalizeRole = (role) => {
   return 'editor';
 };
 
-const isOwnerUser = (user) => normalizeRole(user.role) === 'owner';
 
 const toSafeUser = (user) => {
   const role = normalizeRole(user.role);
@@ -75,8 +76,9 @@ const toSafeUser = (user) => {
     name: user.name,
     email: user.email,
     role,
+    systemRole: isSystemAdmin(user) ? 'platform_admin' : null,
     twoFactorEnabled,
-    twoFactorSetupRequired: role === 'owner' && !twoFactorEnabled
+    twoFactorSetupRequired: isSystemAdmin(user) && !twoFactorEnabled
   };
 };
 
@@ -131,23 +133,23 @@ const enforceAuthRateLimit = async ({ req, res, scope, identifiers, config }) =>
   return true;
 };
 
+const formatAccountAccess = (account) => ({
+  id: account._id || account.id,
+  name: account.name,
+  effectiveRole: account.effectiveRole,
+  membershipMode: account.membershipMode || 'legacy'
+});
+
 const buildAuthResponse = ({ user, currentAccount, accounts, extra = {} }) => ({
   success: true,
   user: toSafeUser(user),
-  currentAccount: currentAccount
-    ? { id: currentAccount._id || currentAccount.id, name: currentAccount.name }
-    : null,
-  accounts: (accounts || []).map((acc) => ({
-    id: acc._id || acc.id,
-    name: acc.name
-  })),
+  currentAccount: currentAccount ? formatAccountAccess(currentAccount) : null,
+  accounts: (accounts || []).map(formatAccountAccess),
   ...extra
 });
 
-const establishAuthSession = async ({ req, res, user, currentAccount, setupOnly = false }) => {
-  const accountId = currentAccount?._id || currentAccount?.id;
-  if (!accountId) throw new Error('Cannot create an authenticated session without an account.');
-
+const establishAuthSession = async ({ req, res, user, currentAccount, setupOnly = false, twoFactorVerified = false }) => {
+  const accountId = currentAccount?._id || currentAccount?.id || null;
   const currentRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
   const refreshToken = currentRefreshToken
     ? await replaceAuthSession({
@@ -155,17 +157,19 @@ const establishAuthSession = async ({ req, res, user, currentAccount, setupOnly 
         userId: user._id,
         accountId,
         tokenVersion: user.tokenVersion,
+        twoFactorVerified,
         req
       })
     : await createAuthSession({
         userId: user._id,
         accountId,
         tokenVersion: user.tokenVersion,
+        twoFactorVerified,
         req
       });
   const accessToken = setupOnly
     ? generateOwnerSetupToken(user._id, accountId, user.tokenVersion)
-    : generateAccessToken(user._id, accountId, user.tokenVersion);
+    : generateAccessToken(user._id, accountId, user.tokenVersion, { twoFactorVerified });
 
   setAuthCookies(res, {
     accessToken,
@@ -175,28 +179,7 @@ const establishAuthSession = async ({ req, res, user, currentAccount, setupOnly 
   issueCsrfCookie(req, res);
 };
 
-const getAccessibleAccountsForUser = async (userId, role) => {
-  const normalizedRole = normalizeRole(role);
-  const accessQuery = normalizedRole === 'owner'
-    ? { owner: userId }
-    : { 'sharedUsers.user': userId };
-
-  return Account.find({
-    isActive: true,
-    ...accessQuery
-  })
-    .select('_id name')
-    .sort({ createdAt: 1, _id: 1 });
-};
-
-const getCurrentAccount = (userAccounts, preferredAccountId) => {
-  const normalizedAccounts = Array.isArray(userAccounts) ? userAccounts : [];
-  if (preferredAccountId) {
-    const found = normalizedAccounts.find((acc) => String(acc._id || acc.id) === String(preferredAccountId));
-    if (found) return found;
-  }
-  return normalizedAccounts.length > 0 ? normalizedAccounts[0] : null;
-};
+const findAccount = (accounts, accountId) => accounts.find((account) => sameId(account._id, accountId));
 
 // @desc    Get owner setup status
 // @route   GET /api/auth/setup-status
@@ -246,18 +229,23 @@ exports.refreshSession = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Session has expired.' });
     }
 
-    const accessibleAccounts = await getAccessibleAccountsForUser(user._id, user.role);
-    const currentAccount = getCurrentAccount(accessibleAccounts, existingSession.account);
-    if (!currentAccount) {
+    const accessibleAccounts = await listAccessibleAccounts(user);
+    const currentAccount = findAccount(accessibleAccounts, existingSession.account);
+    if ((existingSession.account && !currentAccount)
+      || (needsAccountTwoFactor(currentAccount, currentAccount?.effectiveRole)
+        && (!user.twoFactorEnabled || !existingSession.twoFactorVerified))) {
       await revokeAuthSession(currentRefreshToken);
       clearAuthCookies(res);
       return res.status(401).json({ success: false, message: 'Account access is no longer available.' });
     }
 
-    const setupOnly = isOwnerUser(user) && !user.twoFactorEnabled;
+    const setupOnly = isSystemAdmin(user) && !user.twoFactorEnabled;
+    const accountId = currentAccount?._id || null;
     const accessToken = setupOnly
-      ? generateOwnerSetupToken(user._id, currentAccount._id, user.tokenVersion)
-      : generateAccessToken(user._id, currentAccount._id, user.tokenVersion);
+      ? generateOwnerSetupToken(user._id, accountId, user.tokenVersion)
+      : generateAccessToken(user._id, accountId, user.tokenVersion, {
+          twoFactorVerified: existingSession.twoFactorVerified === true
+        });
     // Validate all DB-backed requirements before consuming the refresh token.
     // A temporary read failure must leave the original session usable.
     const rotated = await rotateAuthSession({ refreshToken: currentRefreshToken, req });
@@ -349,6 +337,7 @@ exports.register = async (req, res) => {
       email: normalizedEmail,
       password,
       role: 'owner',
+      systemRole: 'platform_admin',
       twoFactorEnabled: false
     });
 
@@ -453,48 +442,25 @@ exports.login = async (req, res) => {
       });
     }
 
-    const accessibleAccounts = await getAccessibleAccountsForUser(user._id, user.role);
-    const currentAccount = getCurrentAccount(accessibleAccounts);
-    if (!currentAccount) {
-      return res.status(500).json({
-        success: false,
-        message: 'No account found for user'
-      });
-    }
+    const accessibleAccounts = await listAccessibleAccounts(user);
+    const currentAccount = accessibleAccounts[0] || null;
+    await clearAuthRateLimit({
+      scope: 'login',
+      identifiers: [`ip:${getRequestIp(req)}`, ...loginIdentifiers]
+    });
 
-    const role = normalizeRole(user.role);
-    if (role === 'owner') {
-      if (user.twoFactorEnabled) {
-        await clearAuthRateLimit({
-          scope: 'login',
-          identifiers: [`ip:${getRequestIp(req)}`, ...loginIdentifiers]
-        });
-        const challengeToken = generateTwoFactorChallengeToken(
-          user._id,
-          currentAccount._id,
-          user.tokenVersion
-        );
-        return res.status(200).json({
-          success: true,
-          requiresTwoFactor: true,
-          challengeToken,
-          user: toSafeUser(user),
-          currentAccount: { id: currentAccount._id, name: currentAccount.name },
-          accounts: accessibleAccounts.map((acc) => ({ id: acc._id, name: acc.name }))
-        });
-      }
-
-      await clearAuthRateLimit({
-        scope: 'login',
-        identifiers: [`ip:${getRequestIp(req)}`, ...loginIdentifiers]
-      });
-      await establishAuthSession({
-        req,
-        res,
+    if (user.twoFactorEnabled) {
+      const challengeToken = generateTwoFactorChallengeToken(user._id, currentAccount?._id || null, user.tokenVersion);
+      return res.status(200).json(buildAuthResponse({
         user,
         currentAccount,
-        setupOnly: true
-      });
+        accounts: accessibleAccounts,
+        extra: { requiresTwoFactor: true, challengeToken }
+      }));
+    }
+
+    if (isSystemAdmin(user)) {
+      await establishAuthSession({ req, res, user, currentAccount, setupOnly: true });
       return res.status(200).json(buildAuthResponse({
         user,
         currentAccount,
@@ -503,10 +469,6 @@ exports.login = async (req, res) => {
       }));
     }
 
-    await clearAuthRateLimit({
-      scope: 'login',
-      identifiers: [`ip:${getRequestIp(req)}`, ...loginIdentifiers]
-    });
     await establishAuthSession({ req, res, user, currentAccount });
     res.status(200).json(buildAuthResponse({
       user,
@@ -567,7 +529,7 @@ exports.verifyTwoFactorLogin = async (req, res) => {
       });
     }
 
-    if (!isOwnerUser(user) || !user.twoFactorEnabled || !user.twoFactorSecret) {
+    if (!user.twoFactorEnabled || !user.twoFactorSecret) {
       return res.status(403).json({
         success: false,
         message: 'Two-factor login is not available for this user.'
@@ -593,16 +555,13 @@ exports.verifyTwoFactorLogin = async (req, res) => {
     user.twoFactorLastVerifiedAt = new Date();
     await user.save();
 
-    const accessibleAccounts = await getAccessibleAccountsForUser(user._id, user.role);
-    const currentAccount = getCurrentAccount(accessibleAccounts, decoded.accountId);
-    if (!currentAccount) {
-      return res.status(500).json({
-        success: false,
-        message: 'No account found for user'
-      });
+    const accessibleAccounts = await listAccessibleAccounts(user);
+    const currentAccount = findAccount(accessibleAccounts, decoded.accountId);
+    if (decoded.accountId && !currentAccount) {
+      return res.status(403).json({ success: false, message: 'Account access is no longer available.' });
     }
 
-    await establishAuthSession({ req, res, user, currentAccount });
+    await establishAuthSession({ req, res, user, currentAccount, twoFactorVerified: true });
     res.status(200).json(buildAuthResponse({
       user,
       currentAccount,
@@ -629,17 +588,9 @@ exports.getMe = async (req, res) => {
       });
     }
 
-    const accessibleAccounts = await getAccessibleAccountsForUser(user._id, user.role);
-    const currentAccount = getCurrentAccount(accessibleAccounts, req.user.accountId);
-    res.status(200).json({
-      success: true,
-      user: toSafeUser(user),
-      currentAccount: currentAccount ? { id: currentAccount._id, name: currentAccount.name } : { id: req.user.accountId },
-      accounts: accessibleAccounts.map((acc) => ({
-        id: acc._id,
-        name: acc.name
-      }))
-    });
+    const accessibleAccounts = await listAccessibleAccounts(user);
+    const currentAccount = findAccount(accessibleAccounts, req.user.accountId);
+    res.status(200).json(buildAuthResponse({ user, currentAccount, accounts: accessibleAccounts }));
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -652,7 +603,7 @@ exports.getMe = async (req, res) => {
 // @route   GET /api/auth/2fa/status
 // @access  Private
 exports.getTwoFactorStatus = async (req, res) => {
-  const required = req.user.role === 'owner';
+  const required = isSystemAdmin(req.user);
   const enabled = Boolean(req.user.twoFactorEnabled);
   res.status(200).json({
     required,
@@ -666,13 +617,6 @@ exports.getTwoFactorStatus = async (req, res) => {
 // @access  Private (Owner only)
 exports.setupTwoFactor = async (req, res) => {
   try {
-    if (req.user.role !== 'owner') {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to perform this action.'
-      });
-    }
-
     const user = await User.findById(req.user.id).select('+twoFactorTempSecret +twoFactorSecret');
     if (!user) {
       return res.status(404).json({
@@ -682,8 +626,12 @@ exports.setupTwoFactor = async (req, res) => {
     }
 
     const secret = generateTwoFactorSecret({ email: user.email });
-    user.twoFactorTempSecret = secret.base32;
-    await user.save();
+    const setup = await User.updateOne({ _id: user._id, twoFactorEnabled: { $ne: true } }, {
+      $set: { twoFactorTempSecret: secret.base32 }
+    });
+    if (!setup.matchedCount) {
+      return res.status(409).json({ success: false, message: 'Two-factor authentication is already enabled.' });
+    }
 
     const qrCodeDataUrl = await buildQrCodeDataUrl({ otpauthUrl: secret.otpauth_url });
 
@@ -706,13 +654,6 @@ exports.setupTwoFactor = async (req, res) => {
 // @access  Private (Owner only)
 exports.verifyTwoFactorSetup = async (req, res) => {
   try {
-    if (req.user.role !== 'owner') {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to perform this action.'
-      });
-    }
-
     const normalizedToken = normalizeTotpToken(req.body?.token);
     if (!normalizedToken) {
       return res.status(400).json({
@@ -756,21 +697,28 @@ exports.verifyTwoFactorSetup = async (req, res) => {
       scope: 'two-factor-setup',
       identifiers: [`ip:${getRequestIp(req)}`, setupIdentifier]
     });
-    user.twoFactorSecret = user.twoFactorTempSecret;
-    user.twoFactorTempSecret = undefined;
-    user.twoFactorEnabled = true;
-    user.twoFactorConfirmedAt = new Date();
-    user.twoFactorLastVerifiedAt = new Date();
-    user.tokenVersion = Number(user.tokenVersion || 0) + 1;
-    await user.save();
+    const enabledUser = await User.findOneAndUpdate({
+      _id: user._id, twoFactorEnabled: { $ne: true }, twoFactorTempSecret: user.twoFactorTempSecret,
+      isActive: { $ne: false }
+    }, {
+      $set: {
+        twoFactorSecret: user.twoFactorTempSecret, twoFactorEnabled: true,
+        twoFactorConfirmedAt: new Date(), twoFactorLastVerifiedAt: new Date()
+      },
+      $unset: { twoFactorTempSecret: 1 },
+      $inc: { tokenVersion: 1 }
+    }, { new: true });
+    if (!enabledUser) {
+      return res.status(409).json({ success: false, message: 'Two-factor setup changed. Restart the setup.' });
+    }
 
-    const accessibleAccounts = await getAccessibleAccountsForUser(user._id, user.role);
-    const currentAccount = getCurrentAccount(accessibleAccounts, req.user.accountId);
-    await revokeAllUserSessions(user._id);
-    await establishAuthSession({ req, res, user, currentAccount });
+    const accessibleAccounts = await listAccessibleAccounts(enabledUser);
+    const currentAccount = findAccount(accessibleAccounts, req.user.accountId);
+    await revokeAllUserSessions(enabledUser._id);
+    await establishAuthSession({ req, res, user: enabledUser, currentAccount, twoFactorVerified: true });
 
     res.status(200).json(buildAuthResponse({
-      user,
+      user: enabledUser,
       currentAccount,
       accounts: accessibleAccounts,
       extra: { message: 'Two-factor authentication enabled successfully.' }
@@ -797,22 +745,26 @@ exports.selectAccount = async (req, res) => {
     }
 
     const user = await User.findById(req.user.id);
-    const accessibleAccounts = await getAccessibleAccountsForUser(user._id, user.role);
-    const hasAccess = accessibleAccounts.some((acc) => acc._id.toString() === accountId);
-    if (!hasAccess) {
+    if (!user || user.isActive === false || Number(user.tokenVersion || 0) !== Number(req.user.tokenVersion || 0)) {
+      return res.status(401).json({ success: false, message: 'Session has expired. Sign in again.' });
+    }
+
+    const accessibleAccounts = await listAccessibleAccounts(user);
+    const account = findAccount(accessibleAccounts, accountId);
+    if (!account) {
+      return res.status(403).json({ success: false, message: 'Not authorized to access this account.' });
+    }
+    if (needsAccountTwoFactor(account, account.effectiveRole)
+      && (!user.twoFactorEnabled || !req.auth.twoFactorVerified)) {
       return res.status(403).json({
-        success: false,
-        message: 'Not authorized to access this account'
+        success: false, code: 'OWNER_2FA_SESSION_REQUIRED', message: 'Sign in with 2FA to access this account as an Owner.'
       });
     }
 
-    const account = accessibleAccounts.find((acc) => acc._id.toString() === accountId);
     await establishAuthSession({
-      req,
-      res,
-      user,
-      currentAccount: account,
-      setupOnly: isOwnerUser(user) && !user.twoFactorEnabled
+      req, res, user, currentAccount: account,
+      setupOnly: isSystemAdmin(user) && !user.twoFactorEnabled,
+      twoFactorVerified: req.auth.twoFactorVerified
     });
 
     res.status(200).json(buildAuthResponse({
@@ -833,68 +785,21 @@ exports.selectAccount = async (req, res) => {
 // @access  Private
 exports.createAccount = async (req, res) => {
   try {
-    const { accountName } = req.body;
-    if (!accountName) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide accountName'
-      });
-    }
-
-    const user = await User.findById(req.user.id);
-    if (normalizeRole(user.role) !== 'owner') {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have permission to create accounts.'
-      });
-    }
-
-    const trimmedName = String(accountName).trim();
-    if (!trimmedName) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide accountName'
-      });
-    }
-
-    const duplicate = await Account.findOne({
-      owner: user._id,
-      name: trimmedName,
-      isActive: true
-    });
-    if (duplicate) {
-      return res.status(409).json({
-        success: false,
-        message: 'Account name already exists.'
-      });
-    }
-
-    const account = await Account.create({
-      name: trimmedName,
-      owner: user._id,
-      email: normalizeEmail(user.email)
-    });
-
-    user.accounts.push(account._id);
-    await user.save();
-
-    const accessibleAccounts = await getAccessibleAccountsForUser(user._id, user.role);
-
+    const name = typeof req.body.accountName === 'string' ? req.body.accountName.trim() : '';
+    const account = await createCanonicalAccount({ name, actor: req.user, auth: req.auth });
+    const accounts = await listAccessibleAccounts(req.user);
     res.status(201).json({
       success: true,
-      account: { id: account._id, name: account.name },
-      accounts: accessibleAccounts.map((acc) => ({ id: acc._id, name: acc.name }))
+      account: { id: account._id, name: account.name, effectiveRole: 'owner' },
+      accounts: accounts.map(formatAccountAccess)
     });
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: 'Account name already exists.'
-      });
+      return res.status(409).json({ success: false, message: 'Account name already exists.' });
     }
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error'
+    res.status(error.statusCode || 500).json({
+      success: false, code: error.statusCode ? error.code : undefined,
+      message: error.statusCode ? error.message : 'Failed to create account.'
     });
   }
 };
