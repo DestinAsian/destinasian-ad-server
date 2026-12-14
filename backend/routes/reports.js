@@ -90,9 +90,8 @@ function requireReportingOwner(req, res, next) {
   return requireOwnerWith2FA(req, res, next);
 }
 
-const visibleTokens = (req) => ({
+const accountTokens = (req) => ({
   account: req.currentAccount._id,
-  revokedAt: null,
   $or: [
     { kind: 'account' },
     ...(isLegacyIssuer(req) ? [{ kind: { $ne: 'account' }, owner: req.user._id }] : [])
@@ -125,11 +124,11 @@ function reportMutation(action) {
 router.use('/admin', protect, requireOwnerSession, requireAccountAccess, requireReportingOwner);
 
 router.get('/admin', respond(async (req, res) => {
-  const records = await ReportToken.find(visibleTokens(req))
-    .sort({ createdAt: -1 }).select('label expiresAt createdAt kind').lean();
+  const records = await ReportToken.find(accountTokens(req))
+    .sort({ createdAt: -1 }).select('label expiresAt createdAt kind revokedAt').lean();
   const tokens = records.map((record) => ({
     ...record,
-    canAdopt: record.kind !== 'account' && record.expiresAt > new Date()
+    canAdopt: !record.revokedAt && record.kind !== 'account' && record.expiresAt > new Date()
   }));
   res.json({ tokens, lastClosedDate: utcDate(Date.now() - DAY) });
 }));
@@ -167,10 +166,16 @@ router.post('/admin/tokens/:id/adopt', ...reportMutation(async (req, session) =>
 router.delete('/admin/tokens/:id', ...reportMutation(async (req, session) => {
   if (!objectId.test(req.params.id)) throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'The token was not found.');
   const result = await ReportToken.updateOne(
-    { ...visibleTokens(req), _id: req.params.id },
+    { ...accountTokens(req), _id: req.params.id, revokedAt: null },
     { $set: { revokedAt: new Date() } }, { session }
   );
   if (!result.matchedCount) throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'The token was not found.');
+}));
+
+router.delete('/admin/tokens/:id/record', ...reportMutation(async (req, session) => {
+  if (!objectId.test(req.params.id)) throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'The token was not found.');
+  const result = await ReportToken.deleteOne({ ...accountTokens(req), _id: req.params.id }, { session });
+  if (!result.deletedCount) throw reportError(404, 'REPORT_TOKEN_NOT_FOUND', 'The token was not found.');
 }));
 
 module.exports = router;

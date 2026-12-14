@@ -3,7 +3,7 @@ import Modal from './Modal';
 import { getApiErrorMessage } from '../utils/apiError';
 import '../styles/OwnerTwoFactorDialog.css';
 
-export default function OwnerTwoFactorDialog({ request, onClose }) {
+export default function OwnerTwoFactorDialog({ request, onClose, contentClassName = '' }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -43,7 +43,8 @@ export default function OwnerTwoFactorDialog({ request, onClose }) {
   };
 
   return (
-    <Modal isOpen title="Owner 2FA Verification" contentClassName="owner-two-factor-modal" fullScreen={false}
+    <Modal isOpen title={request.title ?? 'Owner 2FA Verification'}
+      contentClassName={`owner-two-factor-modal ${contentClassName}`.trim()} fullScreen={false}
       onClose={cancel} closeDisabled={submitting} closeOnOverlay={!submitting} initialFocusRef={codeInput}>
       <form className="owner-two-factor-form" onSubmit={submit} aria-busy={submitting}>
         <p>{request.message}</p>

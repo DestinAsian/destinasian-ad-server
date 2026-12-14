@@ -210,7 +210,8 @@ export const reportIntegrationAPI = {
   get: (signal) => axiosInstance.get(reportAdminPath, { signal }),
   createToken: (data) => axiosInstance.post(reportAdminPath + '/tokens', data),
   adoptToken: (id, data) => axiosInstance.post(reportAdminPath + '/tokens/' + id + '/adopt', data),
-  revokeToken: (id, data) => axiosInstance.delete(reportAdminPath + '/tokens/' + id, { data })
+  revokeToken: (id, data) => axiosInstance.delete(reportAdminPath + '/tokens/' + id, { data }),
+  deleteToken: (id, data) => axiosInstance.delete(reportAdminPath + '/tokens/' + id + '/record', { data })
 };
 
 export const campaignAPI = {
