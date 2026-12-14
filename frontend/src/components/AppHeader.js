@@ -35,7 +35,7 @@ export default function AppHeader({
   onLogout,
   accountSwitcher,
 }) {
-  const { currentAccount, sessionValidationWarning } = useAuth();
+  const { currentAccount, sessionValidationWarning, user } = useAuth();
   const [openPanel, setOpenPanel] = useState(null);
   const [searchScroll, setSearchScroll] = useState(null);
   const [searchStatus, setSearchStatus] = useState("");
@@ -313,6 +313,16 @@ export default function AppHeader({
               {label}
             </button>
           ))}
+          {user?.role === "owner" && (
+            <button
+              type="button"
+              className="app-nav-dropdown-item"
+              aria-current={currentPage === "reportIntegrations" ? "page" : undefined}
+              onClick={() => navigate("reportIntegrations")}
+            >
+              Reporting Integrations
+            </button>
+          )}
         </div>
         <button type="button" className="app-nav-dropdown-item app-logout-button" onClick={onLogout}>
           Logout

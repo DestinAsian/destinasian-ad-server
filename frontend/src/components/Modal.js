@@ -44,6 +44,7 @@ function Modal({
   footerActions,
   children,
   onClose,
+  initialFocusRef,
   contentClassName = '',
   fullScreen = true,
   closeDisabled = false,
@@ -69,7 +70,7 @@ function Modal({
     lockBodyScroll();
 
     const focusFrame = window.requestAnimationFrame(() => {
-      closeButtonRef.current?.focus();
+      (initialFocusRef?.current ?? closeButtonRef.current)?.focus();
     });
 
     const handleKeyDown = (event) => {
@@ -111,7 +112,7 @@ function Modal({
         previouslyFocused.focus();
       }
     };
-  }, [isOpen, closeOnEscape]);
+  }, [isOpen, closeOnEscape, initialFocusRef]);
 
   if (!isOpen) return null;
 

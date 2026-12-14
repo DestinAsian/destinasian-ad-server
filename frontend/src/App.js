@@ -7,6 +7,7 @@ import BannerLibrary from "./pages/BannerLibrary";
 import Channels from "./pages/Channels";
 import NewAd from "./pages/NewAd";
 import Reporting from "./pages/Reporting";
+import ReportIntegrations from "./pages/ReportIntegrations";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AccountManagement from "./pages/AccountManagement";
@@ -24,6 +25,7 @@ const pageRoutes = {
   newAd: "/new-ad",
   channels: "/channels",
   reporting: "/reporting",
+  reportIntegrations: "/reporting-integrations",
   inventory: "/inventory",
   inventoryCreate: "/inventory/new",
   mediaLibrary: "/media-library",
@@ -347,6 +349,7 @@ function App() {
         }}
       />
       {currentPage === "reporting" && <Reporting searchQuery={headerSearch} />}
+      {currentPage === "reportIntegrations" && <ReportIntegrations key={currentAccount?.id} />}
       {currentPage === "bannerLibrary" && (
         <BannerLibrary
           channelId={libraryChannelId}

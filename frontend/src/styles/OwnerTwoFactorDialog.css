@@ -1,0 +1,49 @@
+.modal-overlay:has(> .owner-two-factor-modal) {
+  inset-block-start: var(--app-header-bottom, 0px);
+  z-index: 2147482900;
+  align-items: flex-start;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.modal-content.owner-two-factor-modal {
+  width: min(100%, 28rem);
+  max-height: 100%;
+  border: 1px solid var(--line-strong, #000);
+  border-block-start: 0;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  box-shadow: none;
+  animation-name: fadeIn;
+}
+
+.owner-two-factor-modal .modal-header,
+.owner-two-factor-modal .modal-body {
+  padding: var(--space-3) var(--space-4);
+}
+
+.owner-two-factor-form,
+.owner-two-factor-form .form-group {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.owner-two-factor-form p {
+  margin: 0;
+  font-size: var(--text-detail);
+}
+
+.owner-two-factor-form .owner-two-factor-error {
+  color: var(--danger-text, #b42318);
+}
+
+.owner-two-factor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.owner-two-factor-actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

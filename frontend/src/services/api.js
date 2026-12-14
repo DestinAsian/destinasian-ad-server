@@ -203,6 +203,13 @@ axiosInstance.interceptors.response.use(
   }
 );
 
+const reportAdminPath = '/v1/reports/admin';
+export const reportIntegrationAPI = {
+  get: (signal) => axiosInstance.get(reportAdminPath, { signal }),
+  createToken: (data) => axiosInstance.post(reportAdminPath + '/tokens', data),
+  revokeToken: (id, data) => axiosInstance.delete(reportAdminPath + '/tokens/' + id, { data })
+};
+
 export const campaignAPI = {
   getAll: (params, config = {}) => axiosInstance.get('/campaigns', { ...config, params }),
   getById: (id, config = {}) => axiosInstance.get(`/campaigns/${id}`, config),

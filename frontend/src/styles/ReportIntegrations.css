@@ -1,0 +1,117 @@
+.report-integrations {
+  --admin-button-height: var(--control-height-sm);
+  width: 100%;
+  padding: var(--space-5) clamp(16px, 3vw, 48px);
+}
+
+.report-integration-page-header {
+  margin-bottom: clamp(12px, 1.5vw, 24px);
+}
+
+.report-integration-page-header p {
+  margin: var(--space-1) 0 0;
+}
+
+.report-integrations .report-integration-card {
+  margin: 0;
+  padding: clamp(12px, 1.6vw, 24px);
+  border: 1px solid #000;
+  border-radius: 8px;
+  background: var(--bg-base);
+  box-shadow: none;
+}
+
+.report-integrations .report-integration-card h3 {
+  margin: 0 0 var(--space-3);
+  font-size: clamp(1rem, 1.5vw, 1.2rem);
+}
+
+.report-integration-endpoint {
+  display: block;
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background-color: #f5f5f5;
+  font-size: var(--text-compact);
+  overflow-wrap: anywhere;
+}
+
+.report-integration-note,
+.report-integration-feedback {
+  margin: 0;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+.report-integration-note {
+  color: var(--ink-muted);
+}
+
+.report-integration-feedback {
+  margin-bottom: var(--space-3);
+}
+
+.report-integration-message {
+  color: var(--danger-text);
+}
+
+.report-integration-token-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.report-integration-token-form label,
+.report-integration-token {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-detail);
+}
+
+.report-integration-token-form label {
+  flex: 0 1 24rem;
+  min-width: 0;
+}
+
+.report-integration-token {
+  justify-items: start;
+  margin-top: var(--space-3);
+}
+
+.report-integrations input {
+  width: 100%;
+  min-height: var(--admin-button-height);
+  padding: 4px 10px;
+  border: 1px solid #000;
+  border-radius: 8px;
+  background: var(--bg-base);
+  color: var(--ink-body);
+}
+
+.report-integrations input:is(:hover, :focus) {
+  border-width: 2px;
+  padding: 3px 9px;
+  outline: none;
+  box-shadow: none;
+}
+
+.report-integration-list {
+  padding: 0;
+  margin: var(--space-3) 0 0;
+  list-style: none;
+  font-size: var(--text-detail);
+}
+
+.report-integration-token-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+}

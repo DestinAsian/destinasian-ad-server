@@ -163,6 +163,7 @@ exports.requireFreshOwnerTwoFactor = async (req, res, next) => {
   if (!normalizedToken) {
     return res.status(403).json({
       success: false,
+      code: 'OWNER_2FA_REQUIRED',
       message: 'Two-factor verification is required for this action.'
     });
   }
@@ -184,6 +185,7 @@ exports.requireFreshOwnerTwoFactor = async (req, res, next) => {
   if (!valid) {
     return res.status(403).json({
       success: false,
+      code: 'OWNER_2FA_INVALID',
       message: 'Invalid two-factor code.'
     });
   }

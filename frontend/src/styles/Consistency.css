@@ -86,7 +86,7 @@
   padding: 0 var(--space-3);
 }
 
-:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal) .btn {
+:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal, .report-integrations) .btn {
   width: auto;
   min-height: var(--admin-button-height, var(--control-height-sm));
   padding: 4px 12px;
@@ -97,30 +97,30 @@
   font-size: var(--text-detail);
 }
 
-:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal) :is(.btn-primary, .btn-secondary) {
+:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal, .report-integrations) :is(.btn-primary, .btn-secondary) {
   border-color: #000;
 }
 
-:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal) .btn-secondary {
+:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal, .report-integrations) .btn-secondary {
   background: transparent;
   color: #000;
 }
 
-:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal) .btn-secondary:hover:not(:disabled) {
+:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal, .report-integrations) .btn-secondary:hover:not(:disabled) {
   background: #f5f5f5;
 }
 
-:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal) .btn-primary {
+:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal, .report-integrations) .btn-primary {
   background: #000;
   color: #fff;
 }
 
-:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal) .btn-primary:hover:not(:disabled) {
+:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal, .report-integrations) .btn-primary:hover:not(:disabled) {
   background: var(--button-primary-hover-bg);
   color: #fff;
 }
 
-:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal) .btn:focus-visible {
+:is(.users-directory-page, .users-owner-modal, .account-management, .account-share-modal, .report-integrations) .btn:focus-visible {
   outline: 2px solid #000;
   outline-offset: 2px;
   box-shadow: none;
