@@ -17,6 +17,7 @@ import Inventory from "./pages/Inventory";
 import Users from "./pages/Users";
 import TwoFactorSetup from "./pages/TwoFactorSetup";
 import { bannerLibraryPath, getBannerLibraryChannel, getBannerLibraryPath } from "./utils/bannerLibraryRoute";
+import { canManageAccount, getAccessibleAccountPage } from "./utils/accountPermissions";
 import "./styles/Consistency.css";
 
 const defaultPage = "reporting";
@@ -76,7 +77,9 @@ function App() {
     logout,
     sessionValidationWarning,
   } = useAuth();
-  const [currentPage, setCurrentPage] = useState(() => getPageFromPath());
+  const [requestedPage, setCurrentPage] = useState(() => getPageFromPath());
+  const accountRole = currentAccount?.effectiveRole;
+  const currentPage = isAuthenticated ? getAccessibleAccountPage(requestedPage, accountRole) : requestedPage;
   const [libraryChannelId, setLibraryChannelId] = useState(() => getChannelFromLocation(currentPage));
   const [resetToken, setResetToken] = useState(() => getResetTokenFromLocation());
   const [headerSearch, setHeaderSearch] = useState("");
@@ -122,7 +125,9 @@ function App() {
 
     const syncPageFromLocation = () => {
       const page = getPageFromPath();
-      const nextPage = isAuthenticated && authPages.has(page) && page !== "reset" ? defaultPage : page;
+      const nextPage = isAuthenticated
+        ? getAccessibleAccountPage(authPages.has(page) && page !== "reset" ? defaultPage : page, accountRole)
+        : page;
       const nextPath = pageRoutes[nextPage];
       const channelId = getChannelFromLocation(nextPage);
       const state = window.history.state;
@@ -172,7 +177,7 @@ function App() {
     syncPageFromLocation();
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [isAuthenticated, confirmBannerLeave]);
+  }, [isAuthenticated, accountRole, confirmBannerLeave]);
 
   const pushPage = (path) => {
     const index = (pageHistory.current?.index ?? 0) + 1;
@@ -254,13 +259,14 @@ function App() {
   const ownerNeedsTwoFactorSetup =
     user?.twoFactorSetupRequired;
   const navigate = (page, channelId = "") => {
+    const nextPage = getAccessibleAccountPage(page, accountRole);
     setHeaderSearch("");
     setSelectedBanner(null);
     setChannelOpenRequest(null);
     setSearchResume(null);
-    setCurrentPage(page);
+    setCurrentPage(nextPage);
     setLibraryChannelId(channelId);
-    const nextPath = page === "bannerLibrary" ? getBannerLibraryPath(channelId) : pageRoutes[page];
+    const nextPath = nextPage === "bannerLibrary" ? getBannerLibraryPath(channelId) : pageRoutes[nextPage];
     if (nextPath && `${window.location.pathname}${window.location.search}` !== nextPath) {
       pushPage(nextPath);
     }
@@ -300,6 +306,10 @@ function App() {
 
   const openSearchChannel = async (id, scrollTop, status) => {
     if (!await canLeaveForm()) return;
+    if (!canManageAccount(accountRole)) {
+      filterLibraryByChannel(id);
+      return;
+    }
     navigate("inventory");
     setChannelOpenRequest(searchOrigin(id, scrollTop, status));
   };
@@ -380,7 +390,7 @@ function App() {
       {currentPage === "channels" && (
         <Channels
           onOpenChannel={filterLibraryByChannel}
-          onOpenManagement={() => handleNavigate("inventory")}
+          onOpenManagement={canManageAccount(accountRole) ? () => handleNavigate("inventory") : undefined}
         />
       )}
       {onChannelManagementPage && (
@@ -397,7 +407,7 @@ function App() {
           onCreated={() => navigate("inventory")}
         />
       )}
-      {currentPage === "users" && <Users />}
+      {currentPage === "users" && <Users key={currentAccount?.id} />}
       <footer className="app-empty-footer" data-app-fixed-footer aria-hidden="true" />
     </div>
   );

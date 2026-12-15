@@ -3,7 +3,7 @@ import Modal from './Modal';
 import { getApiErrorMessage } from '../utils/apiError';
 import '../styles/OwnerTwoFactorDialog.css';
 
-export default function OwnerTwoFactorDialog({ request, onClose, contentClassName = '' }) {
+export default function OwnerTwoFactorDialog({ request, onClose, contentClassName = '', isOwner = true }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -33,7 +33,7 @@ export default function OwnerTwoFactorDialog({ request, onClose, contentClassNam
       const invalidCode = error?.response?.data?.code === 'OWNER_2FA_INVALID';
       setError({
         invalidCode,
-        message: invalidCode ? 'Incorrect owner 2FA code. Try again.'
+        message: invalidCode ? `Incorrect ${isOwner ? 'owner ' : ''}2FA code. Try again.`
           : getApiErrorMessage(error, request.failure || 'Unable to complete this action.')
       });
     } finally {
@@ -49,7 +49,7 @@ export default function OwnerTwoFactorDialog({ request, onClose, contentClassNam
       <form className="owner-two-factor-form" onSubmit={submit} aria-busy={submitting}>
         <p>{request.message}</p>
         <label className="form-group">
-          <span>Owner 2FA code</span>
+          <span>{isOwner ? 'Owner 2FA code' : 'Authenticator code'}</span>
           <input ref={codeInput} type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
             pattern="[0-9]{6}" required disabled={submitting} value={code}
             aria-invalid={error?.invalidCode || undefined} aria-describedby={error ? errorId : undefined}

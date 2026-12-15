@@ -3,6 +3,7 @@ import OwnerTwoFactorDialog from '../components/OwnerTwoFactorDialog';
 import { useAuth } from '../contexts/AuthContext';
 import { reportIntegrationAPI } from '../services/api';
 import { getApiErrorMessage } from '../utils/apiError';
+import { canManageAccount } from '../utils/accountPermissions';
 import '../styles/ReportIntegrations.css';
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
@@ -34,9 +35,10 @@ function getTokenStatus(entry) {
 }
 
 export default function ReportIntegrations() {
-  const { currentAccount, user } = useAuth();
+  const { currentAccount } = useAuth();
   const accountId = currentAccount?.id;
-  const owner = (currentAccount?.effectiveRole ?? user?.role) === 'owner';
+  const accountRole = currentAccount?.effectiveRole;
+  const canManage = canManageAccount(accountRole);
   const [details, setDetails] = useState(null);
   const [label, setLabel] = useState('');
   const [generatedToken, setGeneratedToken] = useState(null);
@@ -45,7 +47,7 @@ export default function ReportIntegrations() {
   const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
-    if (!owner || !accountId) return undefined;
+    if (!canManage || !accountId) return undefined;
     const controller = new AbortController();
     reportIntegrationAPI.get(controller.signal).then(({ data }) => {
       if (!controller.signal.aborted) setDetails(data);
@@ -53,7 +55,7 @@ export default function ReportIntegrations() {
       if (!controller.signal.aborted) setError(getApiErrorMessage(failure, 'Unable to load reporting integrations.'));
     });
     return () => controller.abort();
-  }, [owner, accountId]);
+  }, [canManage, accountId]);
 
   const copyValue = async (value, fieldLabel) => {
     setError('');
@@ -148,12 +150,12 @@ export default function ReportIntegrations() {
         <h2>Reporting Integrations</h2>
         {currentAccount?.name && <p>{currentAccount.name}</p>}
       </header>
-      {!owner && <p role="alert">Only the account owner can manage reporting integrations.</p>}
-      {owner && !accountId && <p role="status">Select an account to manage reporting integrations.</p>}
+      {!canManage && <p role="alert">Only an Owner or Administrator can manage reporting integrations.</p>}
+      {canManage && !accountId && <p role="status">Select an account to manage reporting integrations.</p>}
       {error && <p className="report-integration-feedback report-integration-message" role="alert">{error}</p>}
       {feedback && <p className="report-integration-feedback" role="status">{feedback}</p>}
-      {owner && accountId && !details && !error && <p role="status">Loading integrations…</p>}
-      {owner && details && (
+      {canManage && accountId && !details && !error && <p role="status">Loading integrations…</p>}
+      {canManage && details && (
         <section className="users-card report-integration-card" aria-labelledby="integration-api-title">
           <h3 id="integration-api-title">API URL</h3>
           <CopyField label="API URL" value={getReportApiUrl(accountId, window.location.origin)} onCopy={copyValue} />
@@ -204,8 +206,9 @@ export default function ReportIntegrations() {
           </ul>}
         </section>
       )}
-      {ownerVerification && (
-        <OwnerTwoFactorDialog request={ownerVerification} onClose={() => setOwnerVerification(null)}
+      {canManage && ownerVerification && (
+        <OwnerTwoFactorDialog request={ownerVerification} isOwner={accountRole === 'owner'}
+          onClose={() => setOwnerVerification(null)}
           contentClassName={`report-integration-verification${ownerVerification.danger ? ' report-integration-verification-danger' : ''}`} />
       )}
     </main>

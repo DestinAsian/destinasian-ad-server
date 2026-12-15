@@ -12,6 +12,12 @@ const systemSessionAuthorized = (user, auth) => isSystemAdmin(user)
 
 const sameId = (first, second) => Boolean(first && second && String(first) === String(second));
 
+// Previously granted co-owners retain operational access under the new role.
+const getCanonicalAccountRole = (account, userId, role) =>
+  role === 'owner' && !sameId(account.owner, userId) ? 'administrator' : role;
+
+const canManageAccount = (role) => role === 'owner' || role === 'administrator';
+
 const legacyAccessFilter = (user) => isLegacyOwner(user)
   ? { owner: user._id }
   : { 'sharedUsers.user': user._id };
@@ -25,7 +31,7 @@ async function getAccountAccess(user, accountId) {
   if (account.membershipMode === 'canonical') {
     const member = await AccountMembership.findOne({ accountId, userId: user._id, status: 'active' })
       .select('role').lean();
-    return member ? { account, role: member.role } : null;
+    return member ? { account, role: getCanonicalAccountRole(account, user._id, member.role) } : null;
   }
 
   const hasAccess = await Account.exists({
@@ -42,18 +48,19 @@ async function listAccessibleAccounts(user) {
   const accounts = await Account.find({ isActive: true, $or: [
     { membershipMode: 'canonical', _id: { $in: memberships.map(({ accountId }) => accountId) } },
     { membershipMode: { $ne: 'canonical' }, ...legacyAccessFilter(user) }
-  ] }).select('_id name membershipMode').sort({ createdAt: 1, _id: 1 }).lean();
+  ] }).select('_id name owner membershipMode').sort({ createdAt: 1, _id: 1 }).lean();
 
   return accounts.map((account) => ({
     ...account,
     effectiveRole: account.membershipMode === 'canonical'
-      ? roleByAccount.get(String(account._id))
+      ? getCanonicalAccountRole(account, user._id, roleByAccount.get(String(account._id)))
       : (isLegacyOwner(user) ? 'owner' : 'editor')
   }));
 }
 
-const needsAccountTwoFactor = (account, role) => account?.membershipMode === 'canonical' && role === 'owner';
+const needsAccountTwoFactor = (account, role) => account?.membershipMode === 'canonical' && canManageAccount(role);
 
 module.exports = {
-  getAccountAccess, listAccessibleAccounts, isLegacyOwner, isSystemAdmin, systemSessionAuthorized, needsAccountTwoFactor, sameId
+  getAccountAccess, getCanonicalAccountRole, canManageAccount, listAccessibleAccounts,
+  isLegacyOwner, isSystemAdmin, systemSessionAuthorized, needsAccountTwoFactor, sameId
 };

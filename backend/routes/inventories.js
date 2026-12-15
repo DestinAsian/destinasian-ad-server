@@ -1,12 +1,24 @@
 const express = require('express');
 const inventoryController = require('../controllers/inventoryController');
 const { protect, requireAccountAccess } = require('../middleware/auth');
+const { canManageAccount } = require('../services/accountAuthorizationService');
 const router = express.Router();
 
-router.post('/', protect, requireAccountAccess, inventoryController.createInventory);
-router.get('/', protect, requireAccountAccess, inventoryController.getAllInventories);
-router.get('/:id', protect, requireAccountAccess, inventoryController.getInventory);
-router.put('/:id', protect, requireAccountAccess, inventoryController.updateInventory);
-router.delete('/:id', protect, requireAccountAccess, inventoryController.deleteInventory);
+router.use(protect, requireAccountAccess);
+router.get('/', inventoryController.getAllInventories);
+router.get('/:id', inventoryController.getInventory);
+
+router.use((req, res, next) => {
+  if (!canManageAccount(req.accountRole)) {
+    return res.status(403).json({
+      code: 'CHANNEL_MANAGEMENT_FORBIDDEN', error: 'Only an Owner or Administrator may manage channels.'
+    });
+  }
+  next();
+});
+
+router.post('/', inventoryController.createInventory);
+router.put('/:id', inventoryController.updateInventory);
+router.delete('/:id', inventoryController.deleteInventory);
 
 module.exports = router;

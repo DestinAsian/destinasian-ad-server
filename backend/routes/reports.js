@@ -1,8 +1,9 @@
 const express = require('express');
 const { createHash, randomBytes } = require('node:crypto');
 const Account = require('../models/Account');
-const { sameId } = require('../services/accountAuthorizationService');
-const { verifyAccountOwnerStepUp } = require('../services/accountMembershipService');
+const { sameId, canManageAccount } = require('../services/accountAuthorizationService');
+const { verifyAccountManagementStepUp } = require('../services/accountMembershipService');
+const { activeLegacyIssuer } = require('../services/reportTokenAuthorizationService');
 const { runAtomicMutation } = require('../services/transactionService');
 const ReportToken = require('../models/ReportToken');
 const User = require('../models/User');
@@ -14,10 +15,6 @@ const router = express.Router();
 const digest = (token) => createHash('sha256').update(token).digest('hex');
 const TOKEN_LIFETIME = 90 * DAY;
 const objectId = /^[a-f\d]{24}$/i;
-const activeLegacyIssuer = (userId) => ({
-  _id: userId, role: { $in: ['owner', 'admin'] }, isActive: { $ne: false }, twoFactorEnabled: true
-});
-
 function respond(handler) {
   return (req, res, next) => Promise.resolve().then(() => handler(req, res, next)).catch((error) => {
     if (!error.statusCode || typeof error.code !== 'string') {
@@ -37,7 +34,7 @@ router.use((req, res, next) => {
 const readPerformance = respond(async (req, res) => {
   const token = /^Bearer (addy_report_[A-Za-z0-9_-]{43})$/i.exec(req.get('Authorization') || '')?.[1];
   if (!token) throw reportError(401, 'REPORT_TOKEN_REQUIRED', 'A reporting integration token is required.');
-  const record = await ReportToken.findOne({
+  let record = await ReportToken.findOne({
     digest: digest(token), revokedAt: null, expiresAt: { $gt: new Date() }
   }).select('account owner kind approvedBy approvedAt').lean();
   if (!record) throw reportError(401, 'REPORT_TOKEN_INVALID', 'The reporting token is invalid or expired.');
@@ -53,10 +50,17 @@ const readPerformance = respond(async (req, res) => {
     throw reportError(400, 'REPORT_ACCOUNT_SCOPE', 'Use the account-specific URL with a matching reporting token.');
   }
   const account = await Account.findOne({ _id: record.account, isActive: true }).select('name owner').lean();
+  if (account && record.kind !== 'account') {
+    // An ownership transfer can approve or revoke a legacy token while loading the account.
+    record = await ReportToken.findOne({
+      _id: record._id, revokedAt: null, expiresAt: { $gt: new Date() }
+    }).select('account owner kind approvedBy approvedAt').lean();
+  }
+  if (!account || !record) throw reportError(401, 'REPORT_TOKEN_INVALID', 'The reporting token is invalid or expired.');
   const allowed = record.kind === 'account'
     ? Boolean(record.approvedBy && record.approvedAt)
-    : Boolean(account && sameId(account.owner, record.owner) && await User.exists(activeLegacyIssuer(record.owner)));
-  if (!account || !allowed) throw reportError(401, 'REPORT_TOKEN_INVALID', 'The reporting token is invalid or expired.');
+    : Boolean(sameId(account.owner, record.owner) && await User.exists(activeLegacyIssuer(record.owner)));
+  if (!allowed) throw reportError(401, 'REPORT_TOKEN_INVALID', 'The reporting token is invalid or expired.');
 
   const query = parseReportQuery(req.query);
   const report = await loadReport(account, query);
@@ -65,9 +69,11 @@ const readPerformance = respond(async (req, res) => {
 
 router.get(['/accounts/:accountId/performance', '/performance'], readPerformance);
 
-function requireOwnerSession(req, res, next) {
+function requireReportingSession(req, res, next) {
   if (req.auth?.source !== 'cookie' || req.auth?.purpose || req.auth?.setupOnly) {
-    return res.status(403).json({ code: 'REPORT_OWNER_SESSION_REQUIRED', message: 'Sign in as an owner to manage reporting.' });
+    return res.status(403).json({
+      code: 'REPORT_OWNER_SESSION_REQUIRED', message: 'Sign in as an Owner or Administrator to manage reporting.'
+    });
   }
   next();
 }
@@ -82,9 +88,11 @@ function requireExpectedAccount(req, res, next) {
 const isCanonical = (req) => req.currentAccount.membershipMode === 'canonical';
 const isLegacyIssuer = (req) => sameId(req.currentAccount.owner, req.user._id) && req.user.role === 'owner';
 
-function requireReportingOwner(req, res, next) {
-  if (req.accountRole !== 'owner') {
-    return res.status(403).json({ code: 'REPORT_OWNER_REQUIRED', message: 'Only an Owner of this account can manage reporting.' });
+function requireReportingManager(req, res, next) {
+  if (!canManageAccount(req.accountRole)) {
+    return res.status(403).json({
+      code: 'REPORT_OWNER_REQUIRED', message: 'Only an Owner or Administrator of this account can manage reporting.'
+    });
   }
   if (isCanonical(req)) return next();
   return requireOwnerWith2FA(req, res, next);
@@ -105,13 +113,13 @@ function reportMutation(action) {
   }), respond(async (req, res) => {
     const result = isCanonical(req)
       ? await runAtomicMutation(async (session) => {
-        // Use the same account lock as membership changes so a revoked Owner cannot issue a credential.
+        // Recheck the acting member under the same account lock used by membership changes.
         const account = await Account.findOneAndUpdate({
           _id: req.currentAccount._id, membershipMode: 'canonical', isActive: true
-        }, { $inc: { membershipRevision: 1 } }, { session });
+        }, { $inc: { membershipRevision: 1 } }, { session }).select('owner');
         if (!account) throw reportError(409, 'REPORT_ACCOUNT_CHANGED', 'The selected account changed.');
-        await verifyAccountOwnerStepUp({
-          accountId: account._id, actor: req.user, auth: req.auth, code: req.body?.twoFactorToken, session
+        await verifyAccountManagementStepUp({
+          account, actor: req.user, auth: req.auth, code: req.body?.twoFactorToken, session
         });
         return action(req, session);
       }, { requireTransaction: true })
@@ -121,7 +129,7 @@ function reportMutation(action) {
   })];
 }
 
-router.use('/admin', protect, requireOwnerSession, requireAccountAccess, requireReportingOwner);
+router.use('/admin', protect, requireReportingSession, requireAccountAccess, requireReportingManager);
 
 router.get('/admin', respond(async (req, res) => {
   const records = await ReportToken.find(accountTokens(req))

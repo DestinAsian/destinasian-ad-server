@@ -1,93 +1,109 @@
 .account-management {
-  --account-action-height: var(--control-height-sm);
+  --admin-button-height: var(--control-height-sm);
+  --account-panel-padding: clamp(12px, 2vw, 24px);
+  --account-card-padding: clamp(12px, 2vw, 16px);
+  display: grid;
+  gap: var(--space-4);
   max-width: var(--content-max-width);
   margin: 0 auto;
-  padding: 24px;
+  padding-block: var(--space-5);
+}
+
+.account-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .account-page-header h2 {
-  margin: 0 0 6px;
+  margin: 0;
   font-family: var(--font-heading);
-  font-size: 2.35rem;
+  font-size: clamp(1.75rem, 3.2vw, 2.35rem);
   font-weight: 600;
   line-height: 1.15;
   color: var(--ink-strong);
 }
 
 .account-page-header p {
-  margin: 0 0 18px;
+  margin: var(--space-1) 0 0;
   color: var(--ink-muted);
 }
 
-.account-management :is(.account-create-card, .account-list-card, .account-card) {
-  background: #fff;
+.account-page-header .users-refresh-status {
+  flex-basis: 100%;
+  min-height: 0;
+}
+
+.account-management :is(.account-create-card, .account-list-card, .account-card, .account-access-card) {
+  background: var(--bg-base);
   border: 1px solid #000;
   border-radius: 8px;
   box-shadow: none;
 }
 
-.account-create-card {
-  padding: 22px;
-  margin-bottom: 18px;
+.account-management > .users-card {
+  margin: 0;
+  padding: var(--account-panel-padding);
 }
 
-.account-create-card h3,
-.account-list-card h3 {
-  margin: 0 0 14px;
+.account-management > .users-card > h3 {
+  margin: 0 0 var(--space-3);
   color: var(--ink-strong);
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
 }
 
 .account-create-form {
-  --account-input-height: var(--account-action-height);
-  --account-input-padding-block: var(--space-1);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 10px;
+  gap: var(--space-2);
   max-inline-size: 40rem;
 }
 
-:is(.account-management, .account-owners-modal) :is(.account-create-form input, .edit-input) {
+.account-management :is(.account-create-form input, .account-access-form select, .edit-input),
+.account-two-factor-modal .form-group > input {
   width: 100%;
-  min-height: var(--account-input-height, var(--control-height));
-  padding: var(--account-input-padding-block, 10px) 12px;
+  min-width: 0;
+  min-height: var(--admin-button-height, var(--control-height-sm));
+  padding: var(--space-1) var(--space-3);
   border-radius: 8px;
   border: 1px solid #000;
-  background: #fff;
+  background: var(--bg-base);
 }
 
-:is(.account-management, .account-owners-modal) :is(.account-create-form input, .edit-input):enabled:is(:hover, :focus) {
+.account-management :is(.account-create-form input, .account-access-form select, .edit-input):enabled:is(:hover, :focus),
+.account-two-factor-modal .form-group > input:enabled:is(:hover, :focus) {
   outline: none;
   border-width: 2px;
-  padding: calc(var(--account-input-padding-block, 10px) - 1px) 11px;
+  padding: calc(var(--space-1) - 1px) calc(var(--space-3) - 1px);
   box-shadow: none;
 }
 
-:is(.account-management, .account-owners-modal) .btn-danger {
+.account-management .btn-danger {
   border-color: var(--button-danger-bg);
   background: var(--button-danger-bg);
   color: #fff;
 }
 
-:is(.account-management, .account-owners-modal) .btn-danger:hover:not(:disabled) {
+.account-management .btn-danger:hover:not(:disabled) {
   border-color: var(--button-danger-hover-bg);
   background: var(--button-danger-hover-bg);
   color: #fff;
 }
 
-.account-management .edit-form > .btn {
-  min-height: var(--control-height);
-}
-
-.account-management .account-create-form > .btn,
-.account-card .account-card-footer > .btn {
-  min-height: var(--account-action-height);
-}
-
 .accounts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+@media (min-width: 900px) {
+  .accounts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .account-card {
@@ -98,8 +114,8 @@
 }
 
 .account-card-header {
-  padding: 14px 16px;
-  border-bottom: 1px solid #000;
+  padding: var(--space-3) var(--account-card-padding);
+  border-bottom: 1px solid var(--line-soft);
 }
 
 .account-card-header h3 {
@@ -110,11 +126,11 @@
 }
 
 .account-card-body {
-  padding: 14px 16px;
+  padding: var(--space-3) var(--account-card-padding) var(--space-4);
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-4);
 }
 
 .edit-form {
@@ -128,6 +144,10 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 10px 14px;
   margin: 0;
+}
+
+.account-details:not(:has(> :nth-child(3))) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .account-info {
@@ -213,42 +233,23 @@
   overflow-wrap: anywhere;
 }
 
-.share-level {
-  font-size: 12px;
-  color: var(--ink-strong);
-  text-transform: lowercase;
-  border: 1px solid #000;
-  border-radius: 8px;
-  text-align: center;
-  padding: 4px 6px;
-}
-
 .account-card-footer {
-  padding: 12px 16px;
-  border-top: 1px solid #000;
+  padding: var(--space-3) var(--account-card-padding);
+  border-top: 1px solid var(--line-soft);
   display: flex;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .account-card .account-card-footer > .btn {
-  flex: 1 1 0;
-  min-width: 0;
-  padding-inline: 4px;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.account-list-card .no-accounts {
-  border-top: 1px solid var(--line-soft);
-  margin-top: 12px;
-  padding: 14px 0 2px;
+  min-width: 7rem;
 }
 
 .no-accounts p {
   margin: 0;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: var(--text-detail);
 }
 
 .share-modal-account-name {
@@ -376,20 +377,9 @@
     --account-share-gutter: var(--space-4);
   }
 
-  .accounts-grid {
-    grid-template-columns: 1fr;
-  }
-
   .account-management {
-    padding: 16px;
-  }
-
-  .account-create-form {
-    grid-template-columns: 1fr;
-  }
-
-  .account-create-form > .btn {
-    justify-self: start;
+    --admin-button-height: 40px;
+    padding-block: var(--space-4);
   }
 }
 
@@ -404,44 +394,23 @@
   text-align: start;
 }
 
-@media (max-width: 768px) {
-  .account-management {
-    --account-action-height: 40px;
-  }
-
-  .account-card .account-card-footer > .btn {
-    min-inline-size: max-content;
-  }
+.account-access-card {
+  scroll-margin-top: calc(var(--app-header-bottom, 0px) + var(--space-3));
 }
 
-.modal-overlay:has(> .account-owners-modal) {
-  inset-block-start: var(--app-header-bottom, 0px);
-  align-items: flex-start;
-  padding: 0 var(--space-3) var(--space-3);
+.account-access-form {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  max-inline-size: none;
 }
 
-.modal-content.account-owners-modal {
-  --account-input-height: var(--control-height-sm);
-  width: min(100%, 36rem);
-  max-height: 100%;
-  border: 1px solid var(--line-strong, #000);
-  border-block-start: 0;
-  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
-  box-shadow: none;
-  animation-name: fadeIn;
+.account-transfer-form {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
 }
 
-.account-owners-modal > :is(.modal-header, .modal-body) {
-  padding: var(--space-3) var(--space-4);
-}
-
-.account-owners-modal .modal-close {
-  background: #000;
-  color: #fff;
-}
-
-.account-owners-modal :is(.account-create-form > .btn, .account-owner-actions > .btn) {
-  min-height: var(--account-input-height);
+.account-members h4 {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-strong);
+  font-size: var(--text-ui);
 }
 
 .account-role-badge {
@@ -454,53 +423,194 @@
   line-height: 1.25;
 }
 
-.account-owner-list {
-  margin: var(--space-4) 0 0;
+.account-access-list {
+  margin: 0;
   padding: 0;
   border-block-start: 1px solid var(--line-soft);
   list-style: none;
 }
 
-.account-owner-row {
+.account-access-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 7rem 11rem;
   align-items: center;
-  gap: var(--space-3);
-  padding-block: var(--space-3);
+  gap: var(--space-2);
+  padding-block: var(--space-2);
 }
 
-.account-owner-row + .account-owner-row {
+.account-access-row > .account-role-badge {
+  justify-self: start;
+}
+
+.account-access-row + .account-access-row {
   border-block-start: 1px solid var(--line-soft);
 }
 
-.account-owner-identity {
+.account-access-actions {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.account-access-identity {
   display: grid;
   gap: var(--space-1);
   overflow-wrap: anywhere;
   font-size: var(--text-detail);
 }
 
-.account-owner-identity > span,
-.account-owner-message {
+.account-access-identity > span,
+.account-access-message {
   color: var(--ink-muted);
 }
 
-.account-owner-message {
+.account-member-self {
+  color: var(--ink-muted);
+  font-size: var(--text-compact);
+  font-weight: 400;
+}
+
+.account-access-message {
   margin: var(--space-3) 0 0;
   font-size: var(--text-detail);
 }
 
-.account-owner-message.account-owner-error {
+.account-access-message.account-access-error {
   color: var(--danger-text, #b42318);
 }
 
-@media (max-width: 420px) {
-  .account-owners-modal .account-create-form > .btn {
-    justify-self: stretch;
+.modal-content.owner-two-factor-modal.account-access-verification {
+  border-color: #000;
+}
+
+.modal-content.owner-two-factor-modal.account-access-danger {
+  border-color: var(--button-danger-bg);
+}
+
+.account-access-verification .owner-two-factor-form input {
+  min-height: var(--control-height-sm);
+  padding: 4px 10px;
+  border: 1px solid #000;
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+}
+
+.account-access-verification .owner-two-factor-form input:is(:hover, :focus) {
+  padding: 3px 9px;
+  border: 2px solid #000;
+  outline: none;
+  box-shadow: none;
+}
+
+.modal-overlay:has(> .account-two-factor-modal) {
+  inset-block-start: var(--app-header-bottom, 0px);
+  align-items: flex-start;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.modal-content.account-two-factor-modal {
+  width: min(100%, 32rem);
+  max-height: 100%;
+  border: 1px solid #000;
+  border-block-start: 0;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  box-shadow: none;
+  animation-name: fadeIn;
+}
+
+.account-two-factor-modal :is(.modal-header, .modal-body) {
+  padding: var(--space-3) var(--space-4);
+}
+
+.account-two-factor-modal .modal-header h2 {
+  font-size: clamp(1.25rem, 4vw, 1.5rem);
+}
+
+.account-two-factor-modal .modal-close {
+  flex: none;
+  border-color: #000;
+  background: #000;
+  color: #fff;
+}
+
+.account-two-factor-modal .modal-close:hover:not(:disabled) {
+  background: var(--button-primary-hover-bg);
+  color: #fff;
+}
+
+.account-two-factor-modal :is(.info-message, .auth-session-note) {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+.account-two-factor-modal .form-group > label {
+  margin-block-end: var(--space-1);
+}
+
+.account-two-factor-modal .form-group {
+  margin-block-end: var(--space-3);
+}
+
+.account-two-factor-modal .auth-2fa-actions {
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  justify-content: end;
+  gap: var(--space-2);
+}
+
+.account-two-factor-modal .confirm-dialog-button {
+  min-height: var(--admin-button-height, var(--control-height-sm));
+}
+
+.account-two-factor-modal .confirm-dialog-button:not(.confirm-dialog-button-primary):enabled:hover {
+  background: #f5f5f5;
+}
+
+@container account-card (max-width: 520px) {
+  .account-access-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
   }
 
-  .account-owner-row {
-    grid-template-columns: minmax(0, 1fr);
+  .account-access-actions {
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .account-create-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-card .account-card-footer > .btn {
+    flex: 1 1 7rem;
+    min-width: 0;
+  }
+
+  .account-card :is(.account-card-footer, .account-access-actions) > .btn {
+    padding-inline: var(--space-1);
+  }
+
+  .account-access-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .account-access-actions > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .account-two-factor-modal {
+    --admin-button-height: 40px;
+  }
+
+  .account-two-factor-modal .auth-2fa-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

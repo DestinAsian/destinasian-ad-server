@@ -305,8 +305,9 @@
   overflow-wrap: anywhere;
 }
 
-.auth-card-2fa > .btn-secondary {
-  margin-top: 12px;
+.auth-2fa-actions {
+  display: grid;
+  gap: var(--space-3);
 }
 
 @media (max-width: 480px) {

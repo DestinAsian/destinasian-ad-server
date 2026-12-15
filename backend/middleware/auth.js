@@ -243,7 +243,7 @@ exports.requireAccountAccess = async (req, res, next) => {
       return res.status(403).json({
         success: false,
         code: 'OWNER_2FA_SESSION_REQUIRED',
-        message: 'Sign in with 2FA to access this account as an Owner.'
+        message: 'Sign in with 2FA to access this account as an Owner or Administrator.'
       });
     }
 

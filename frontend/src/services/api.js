@@ -272,8 +272,11 @@ export const accountAPI = {
   delete: (id) => axiosInstance.delete(`/accounts/${id}`),
   syncShare: (id, data) => axiosInstance.put(`/accounts/${id}/share`, data),
   getMembers: (id, signal) => axiosInstance.get(`/accounts/${id}/members`, { signal }),
-  addOwner: (id, data) => axiosInstance.post(`/accounts/${id}/members/owners`, data),
-  removeOwner: (id, userId, data) => axiosInstance.delete(`/accounts/${id}/members/owners/${userId}`, { data }),
+  grantMember: (id, data) => axiosInstance.post(`/accounts/${id}/members`, data),
+  updateMember: (id, userId, data) => axiosInstance.put(`/accounts/${id}/members/${userId}`, data),
+  removeMember: (id, userId, data) => axiosInstance.delete(`/accounts/${id}/members/${userId}`, { data }),
+  getTransferCandidates: (id, signal) => axiosInstance.get(`/accounts/${id}/members/transfer-candidates`, { signal }),
+  transferOwnership: (id, userId, data) => axiosInstance.post(`/accounts/${id}/members/${userId}/transfer-ownership`, data),
 };
 
 export const inventoryAPI = {

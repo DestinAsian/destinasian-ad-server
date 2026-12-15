@@ -6,7 +6,7 @@ const Inventory = require('../models/Inventory');
 const AdDailyStat = require('../models/AdDailyStat');
 const User = require('../models/User');
 const {
-  getAccountAccess, listAccessibleAccounts, needsAccountTwoFactor
+  getAccountAccess, listAccessibleAccounts, needsAccountTwoFactor, canManageAccount
 } = require('../services/accountAuthorizationService');
 const { createCanonicalAccount, invalidateMembershipSessions, accessError } = require('../services/accountMembershipService');
 const { runAtomicMutation } = require('../services/transactionService');
@@ -273,8 +273,10 @@ exports.updateAccount = async (req, res) => {
     if (!account) return res.status(404).json({ error: 'Account not found' });
 
     const canonical = account.membershipMode === 'canonical';
-    if (canonical && (account.$locals.effectiveRole !== 'owner' || req.body.isActive !== undefined)) {
-      return res.status(403).json({ error: 'Only an Owner may edit this account. Account lifecycle changes are not available here.' });
+    if (canonical && (req.body.isActive !== undefined || !canManageAccount(account.$locals.effectiveRole))) {
+      return res.status(403).json({
+        error: 'Only an Owner or Administrator may rename this account. Account lifecycle changes are not available here.'
+      });
     }
     const isOwnerOfAccount = toIdString(account.owner?._id || account.owner) === toIdString(req.user.id);
     const userRole = normalizeRole(req.user.role);
@@ -471,7 +473,7 @@ exports.syncAccountShares = (req, res) => mutateLegacyShares(req, res, async (ac
   if (!Array.isArray(req.body.userIds)) throw accessError(400, 'SHARE_USERS_REQUIRED', 'Provide a list of users.');
   const ids = [...new Set(req.body.userIds.map((id) => String(id).trim()))];
   if (ids.some((id) => !ensureObjectId(id) || id === String(account.owner))) {
-    throw accessError(400, 'SHARE_USER_INVALID', 'Select valid users other than the primary Owner.');
+    throw accessError(400, 'SHARE_USER_INVALID', 'Select valid users other than the Owner.');
   }
   const users = await User.find({ _id: { $in: ids }, isActive: { $ne: false } })
     .select('_id email').session(session);

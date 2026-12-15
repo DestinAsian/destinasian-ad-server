@@ -4,6 +4,7 @@ import OwnerTwoFactorDialog from '../components/OwnerTwoFactorDialog';
 import { useAuth } from '../contexts/AuthContext';
 import { userAPI } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
+import { accountRoleLabels, isPlatformAdmin } from '../utils/accountPermissions';
 import { getApiErrorMessage } from '../utils/apiError';
 import '../styles/Users.css';
 
@@ -13,6 +14,26 @@ const emptyCreateForm = {
   password: '',
   passwordConfirm: ''
 };
+
+const userDateFormat = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit', month: 'short', year: 'numeric'
+});
+const userTimeFormat = new Intl.DateTimeFormat('en-US', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+});
+
+function UserTimestamp({ value }) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+
+  return (
+    <time className="users-timestamp" dateTime={date.toISOString()}>
+      <span>{userDateFormat.format(date)}</span>
+      <span>{userTimeFormat.format(date)}</span>
+    </time>
+  );
+}
 
 function Users() {
   const { user, updateCurrentUser, logout } = useAuth();
@@ -37,7 +58,7 @@ function Users() {
   const [resetPasswordForm, setResetPasswordForm] = useState({ newPassword: '', passwordConfirm: '' });
   const [ownerVerification, setOwnerVerification] = useState(null);
 
-  const isOwner = user?.role === 'owner';
+  const canManageUsers = isPlatformAdmin(user);
 
   useEffect(() => {
     if (user) {
@@ -63,13 +84,13 @@ function Users() {
   }, [setError]);
 
   useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+    if (canManageUsers) loadUsers();
+  }, [canManageUsers, loadUsers]);
 
   const sortedUsers = useMemo(() => {
     return [...users].sort((a, b) => {
-      const roleA = a.role === 'owner' ? 0 : 1;
-      const roleB = b.role === 'owner' ? 0 : 1;
+    const roleA = isPlatformAdmin(a) ? 0 : 1;
+    const roleB = isPlatformAdmin(b) ? 0 : 1;
       if (roleA !== roleB) return roleA - roleB;
       const nameA = (a.name || '').toLowerCase();
       const nameB = (b.name || '').toLowerCase();
@@ -123,7 +144,7 @@ function Users() {
         });
       }
       showSuccess('User updated successfully.');
-      await loadUsers({ silent: true });
+      if (canManageUsers) await loadUsers({ silent: true });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to update profile'));
     } finally {
@@ -242,14 +263,14 @@ function Users() {
     setCreateEditorOpen(false);
   };
 
-  if (loading) return <div className="loading">Loading users...</div>;
+  if (canManageUsers && loading) return <div className="loading">Loading users...</div>;
 
   return (
     <main className="users-page users-directory-page" aria-label="Users">
       <header className="users-header">
         <div className="users-header-row">
           <h2>Users</h2>
-          {isOwner && (
+          {canManageUsers && (
             <div className="users-header-actions">
               <button
                 type="button"
@@ -263,14 +284,14 @@ function Users() {
             </div>
           )}
         </div>
-        <p>{isOwner ? 'Manage editor access and user permissions.' : 'View users and update your own profile.'}</p>
+        {canManageUsers && <p>Manage Addy logins here. Assign roles to an account from Manage Access in My Accounts.</p>}
         {refreshing && <span className="users-refresh-status">Refreshing…</span>}
       </header>
 
-      <section className="users-card">
-        <h3>All Users</h3>
+      {canManageUsers && <section className="users-card" aria-labelledby="user-directory-title">
+        <h3 id="user-directory-title">User Directory</h3>
         <div className="users-table-wrap">
-          <table className="users-table" role="table" aria-label="All Users">
+          <table className="users-table" role="table" aria-labelledby="user-directory-title">
             <thead>
               <tr role="row">
                 <th role="columnheader" scope="col">User</th>
@@ -278,17 +299,18 @@ function Users() {
                 <th role="columnheader" scope="col">Status</th>
                 <th role="columnheader" scope="col">Created</th>
                 <th role="columnheader" scope="col">Updated</th>
-                {isOwner && <th role="columnheader" scope="col" className="users-actions-heading">Actions</th>}
+                <th role="columnheader" scope="col" className="users-actions-heading">Actions</th>
               </tr>
             </thead>
             <tbody>
               {sortedUsers.length === 0 && (
                 <tr role="row">
-                  <td role="cell" colSpan={isOwner ? 6 : 5} className="users-empty">No users found.</td>
+                  <td role="cell" colSpan={6} className="users-empty">No users found.</td>
                 </tr>
               )}
               {sortedUsers.map((row) => {
-                const isRowOwner = row.role === 'owner';
+                const isRowPlatformAdmin = isPlatformAdmin(row);
+                const canEditRow = !isRowPlatformAdmin && row.role !== 'owner' && row.id !== user.id;
                 const isRowEditing = editingUserId === row.id;
                 return (
                   <tr key={row.id} role="row">
@@ -317,17 +339,23 @@ function Users() {
                         )}
                       </div>
                     </td>
-                    <td role="cell" data-label="Role"><span className={`role-pill role-${row.role}`}>{row.role}</span></td>
+                    <td role="cell" data-label="Role">
+                      {row.effectiveRole ? (
+                        <span className={`role-pill role-${row.effectiveRole}`}>
+                          {accountRoleLabels[row.effectiveRole]}
+                        </span>
+                      ) : '—'}
+                    </td>
                     <td role="cell" data-label="Status">
                       <span className={`status-pill ${row.isActive ? 'active' : 'disabled'}`}>
                         {row.isActive ? 'active' : 'disabled'}
                       </span>
                     </td>
-                    <td role="cell" data-label="Created">{row.createdAt ? new Date(row.createdAt).toLocaleString() : '-'}</td>
-                    <td role="cell" data-label="Updated">{row.updatedAt ? new Date(row.updatedAt).toLocaleString() : '-'}</td>
-                    {isOwner && (
+                    <td role="cell" data-label="Created"><UserTimestamp value={row.createdAt} /></td>
+                    <td role="cell" data-label="Updated"><UserTimestamp value={row.updatedAt} /></td>
+                    {canManageUsers && (
                       <td role="cell" data-label="Actions">
-                        {!isRowOwner && (
+                        {canEditRow && (
                           <div className="users-actions">
                             {isRowEditing ? (
                               <>
@@ -376,7 +404,7 @@ function Users() {
           </table>
         </div>
 
-        {isOwner && resetPasswordUserId && (
+        {resetPasswordUserId && (
           <div className="users-reset-box">
             <h4>Reset Editor Password</h4>
             <div className="users-form-grid">
@@ -425,7 +453,7 @@ function Users() {
             </div>
           </div>
         )}
-      </section>
+      </section>}
 
       <section className="users-card">
         <h3>My Profile</h3>
@@ -494,7 +522,7 @@ function Users() {
         </form>
       </section>
 
-      {isOwner && isCreateEditorOpen && (
+      {canManageUsers && isCreateEditorOpen && (
         <Modal
           isOpen
           title="Add Editor"
@@ -568,7 +596,10 @@ function Users() {
           </form>
         </Modal>
       )}
-      {ownerVerification && <OwnerTwoFactorDialog request={ownerVerification} onClose={() => setOwnerVerification(null)} />}
+      {canManageUsers && ownerVerification && (
+        <OwnerTwoFactorDialog request={ownerVerification} isOwner={user.role === 'owner'}
+          onClose={() => setOwnerVerification(null)} />
+      )}
     </main>
   );
 }

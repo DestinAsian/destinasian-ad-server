@@ -87,23 +87,24 @@ function TwoFactorSetup({ onDismiss } = {}) {
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 pattern="[0-9]{6}"
                 maxLength={6}
                 required
                 disabled={loading}
               />
             </div>
-            <button type="submit" className="btn-primary" disabled={loading}>
-              {loading ? 'Verifying...' : 'Enable 2FA'}
-            </button>
+            <div className="auth-2fa-actions">
+              <button type="submit" className={onDismiss ? 'confirm-dialog-button confirm-dialog-button-primary' : 'btn-primary'}
+                disabled={loading}>
+                {loading ? 'Verifying...' : 'Enable 2FA'}
+              </button>
+              <button type="button" className={onDismiss ? 'confirm-dialog-button' : 'btn-secondary'}
+                onClick={onDismiss || logout}>
+                {onDismiss ? 'Cancel' : 'Logout'}
+              </button>
+            </div>
           </form>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={onDismiss || logout}
-          >
-            {onDismiss ? 'Cancel' : 'Logout'}
-          </button>
         </>
       )}
     </>
@@ -111,7 +112,7 @@ function TwoFactorSetup({ onDismiss } = {}) {
 
   if (onDismiss) {
     return <Modal isOpen title={title} fullScreen={false} closeDisabled={loading}
-      closeOnEscape={!loading} closeOnOverlay={!loading} contentClassName="auth-card-2fa"
+      closeOnEscape={!loading} closeOnOverlay={!loading} contentClassName="auth-card-2fa account-two-factor-modal"
       onClose={() => { if (!loading) onDismiss(); }}>{content}</Modal>;
   }
   return <AuthLayout title={title} className="auth-card-2fa">{content}</AuthLayout>;

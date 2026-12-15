@@ -4,7 +4,7 @@ const logSecurityEvent = (event, details = {}, level = 'info') => {
     timestamp: new Date().toISOString(),
     ...(details.accountId ? { accountId: String(details.accountId) } : {}),
     ...(details.actorId ? { actorId: String(details.actorId) } : {}),
-    ...(['owner', 'editor', null].includes(details.role) ? { role: details.role } : {}),
+    ...(['owner', 'administrator', 'editor', null].includes(details.role) ? { role: details.role } : {}),
     ...(details.userId ? { userId: String(details.userId) } : {}),
     ...(details.emailHash ? { emailHash: String(details.emailHash) } : {}),
     ...(details.reason ? { reason: String(details.reason) } : {})

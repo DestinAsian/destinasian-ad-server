@@ -4,6 +4,7 @@ import AccountSelector from "./AccountSelector";
 import HeaderSearchResults from "./HeaderSearchResults";
 import UiIcon from "./UiIcon";
 import { useAuth } from "../contexts/AuthContext";
+import { getAccessibleAccountPage } from "../utils/accountPermissions";
 import "../styles/AppHeader.css";
 
 const navigationLinks = [
@@ -17,6 +18,7 @@ const adminLinks = [
   ["accounts", "My Accounts"],
   ["inventory", "Channel Management"],
   ["mediaLibrary", "Media Library"],
+  ["reportIntegrations", "Reporting Integrations"],
 ];
 
 const searchablePages = new Set(["bannerLibrary", "newAd", "channels", "reporting", "inventory"]);
@@ -35,7 +37,7 @@ export default function AppHeader({
   onLogout,
   accountSwitcher,
 }) {
-  const { currentAccount, sessionValidationWarning, user } = useAuth();
+  const { currentAccount, sessionValidationWarning } = useAuth();
   const [openPanel, setOpenPanel] = useState(null);
   const [searchScroll, setSearchScroll] = useState(null);
   const [searchStatus, setSearchStatus] = useState("");
@@ -302,7 +304,7 @@ export default function AppHeader({
       <div id="app-account-actions" className="app-nav-dropdown-menu" hidden={openPanel !== "account"}>
         <div role="group" aria-labelledby="app-admin-label">
           <p id="app-admin-label" className="app-account-section-label">Admin</p>
-          {adminLinks.map(([page, label]) => (
+          {adminLinks.filter(([page]) => getAccessibleAccountPage(page, currentAccount?.effectiveRole) === page).map(([page, label]) => (
             <button
               key={page}
               type="button"
@@ -313,16 +315,6 @@ export default function AppHeader({
               {label}
             </button>
           ))}
-          {(currentAccount?.effectiveRole ?? user?.role) === "owner" && (
-            <button
-              type="button"
-              className="app-nav-dropdown-item"
-              aria-current={currentPage === "reportIntegrations" ? "page" : undefined}
-              onClick={() => navigate("reportIntegrations")}
-            >
-              Reporting Integrations
-            </button>
-          )}
         </div>
         <button type="button" className="app-nav-dropdown-item app-logout-button" onClick={onLogout}>
           Logout

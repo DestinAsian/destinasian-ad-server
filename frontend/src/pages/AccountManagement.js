@@ -1,12 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import Modal from '../components/Modal';
-import AccountOwnersDialog from '../components/AccountOwnersDialog';
+import AccountAccess, { AccountMembers } from '../components/AccountAccess';
+import AccountOwnershipTransfer from '../components/AccountOwnershipTransfer';
+import OwnerTwoFactorDialog from '../components/OwnerTwoFactorDialog';
 import TwoFactorSetup from './TwoFactorSetup';
 import { accountAPI, userAPI } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { getApiErrorMessage } from '../utils/apiError';
+import { accountRoleLabels, canManageAccount, isPlatformAdmin } from '../utils/accountPermissions';
 import { sortSelectedFirst } from '../utils/listOrdering';
 import '../styles/Users.css';
 import '../styles/AccountManagement.css';
@@ -25,7 +28,10 @@ function AccountManagement() {
 
   const [newAccountName, setNewAccountName] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
-  const [ownersAccount, setOwnersAccount] = useState(null);
+  const [managedAccountId, setManagedAccountId] = useState(null);
+  const [memberRevisions, setMemberRevisions] = useState({});
+  const [accessVerification, setAccessVerification] = useState(null);
+  const accountAccessSection = useRef(null);
   const [showTwoFactorSetup, setShowTwoFactorSetup] = useState(false);
 
   const [shareModalAccount, setShareModalAccount] = useState(null);
@@ -35,7 +41,7 @@ function AccountManagement() {
   const [sharingSubmitting, setSharingSubmitting] = useState(false);
 
   const isOwner = user?.role === 'owner';
-  const canCreateAccount = user?.systemRole === undefined ? isOwner : user.systemRole === 'platform_admin';
+  const canCreateAccount = isPlatformAdmin(user);
   const selectedShareUserIdSet = useMemo(
     () => new Set(selectedUserIds.map(String)),
     [selectedUserIds]
@@ -84,29 +90,76 @@ function AccountManagement() {
     fetchAccounts();
   }, [fetchAccounts]);
 
-  useEffect(() => {
-    if (ownersAccount && ownersAccount._id !== currentAccount?.id) setOwnersAccount(null);
-  }, [ownersAccount, currentAccount?.id]);
+  const activeAccountId = currentAccount?.id;
+  const transferableAccounts = sortedAccounts.filter(({ membershipMode, effectiveRole }) =>
+    membershipMode === 'canonical' && effectiveRole === 'owner');
+  const showAccountAccess = Boolean(activeAccountId && managedAccountId === activeAccountId
+    && currentAccount.membershipMode === 'canonical' && currentAccount.effectiveRole === 'owner');
 
-  const openOwners = async (account) => {
-    if (pendingAction) return;
-    if (account._id !== currentAccount?.id) {
-      setPendingAction({ type: 'owners', id: account._id });
-      try {
-        const result = await selectAccount(account._id);
-        if (!result.success) {
-          setError(result.error || 'Unable to select this account.');
-          return;
-        }
-      } finally {
-        setPendingAction(null);
-      }
+  useEffect(() => {
+    setManagedAccountId((openedId) => openedId === activeAccountId ? openedId : null);
+    setAccessVerification((request) => request?.accountId === activeAccountId ? request : null);
+  }, [activeAccountId]);
+
+  useEffect(() => {
+    if (showAccountAccess) accountAccessSection.current?.focus();
+  }, [showAccountAccess, activeAccountId]);
+
+  const selectAccountForAccess = async (accountId) => {
+    if (pendingAction) return false;
+    if (accountId === activeAccountId) return true;
+
+    setPendingAction({ type: 'access', id: accountId });
+    try {
+      const result = await selectAccount(accountId);
+      if (!result.success) setError(result.error || 'Unable to select this account.');
+      return result.success;
+    } finally {
+      setPendingAction(null);
     }
-    setOwnersAccount(account);
+  };
+
+  const openAccess = async (account) => {
+    if (!await selectAccountForAccess(account._id)) return;
+    if (showAccountAccess && account._id === activeAccountId) {
+      accountAccessSection.current?.focus();
+      return;
+    }
+    setManagedAccountId(account._id);
   };
 
   const showSuccess = (message) => {
     setSuccessMessage(message);
+  };
+
+  const refreshMembers = (accountId) => {
+    setMemberRevisions((previous) => ({ ...previous, [accountId]: (previous[accountId] || 0) + 1 }));
+  };
+
+  const confirmAccessChange = async (accountId, { mutate, success, signOutAfterSuccess, ...request }) => {
+    if (accessVerification || !await selectAccountForAccess(accountId)) return;
+    setAccessVerification({
+      ...request,
+      accountId,
+      failure: 'Unable to update account access.',
+      onVerify: async (twoFactorToken) => {
+        try {
+          await mutate(twoFactorToken);
+        } catch (error) {
+          if (['ACCOUNT_MEMBER_CHANGED', 'ACCOUNT_MEMBER_EXISTS', 'ACCOUNT_TRANSFER_ADMINISTRATOR_REQUIRED',
+            'ACCOUNT_TRANSFER_TARGET_INELIGIBLE', 'ACCOUNT_TRANSFER_ACCESS_INCOMPLETE'].includes(error.response?.data?.code)) {
+            refreshMembers(accountId);
+          }
+          throw error;
+        }
+        showSuccess(success);
+        if (signOutAfterSuccess) {
+          await logout();
+        } else {
+          refreshMembers(accountId);
+        }
+      }
+    });
   };
 
   const handleStartEdit = (account) => {
@@ -248,12 +301,12 @@ function AccountManagement() {
 
   return (
     <main className="account-management users-page" aria-label="My Accounts">
-      <header className="account-page-header users-header">
+      <header className="account-page-header">
         <div>
           <h2>My Accounts</h2>
-          <p>Manage account access, sharing, and view banner ads and ad channels for each account.</p>
+          <p>Manage account access and view banner ad and channel activity.</p>
         </div>
-        {user?.twoFactorEnabled === false && <button type="button" className="btn btn-secondary"
+        {user?.twoFactorEnabled === false && <button type="button" className="btn btn-primary"
           onClick={() => setShowTwoFactorSetup(true)}>Enable 2FA</button>}
         {refreshing && <span className="users-refresh-status">Refreshing…</span>}
       </header>
@@ -285,7 +338,9 @@ function AccountManagement() {
           {sortedAccounts.map((account) => {
           const isOwnerOfAccount = String(account?.owner?._id || '') === String(user?.id || '');
           const canonical = account.membershipMode === 'canonical';
-          const canManageOwners = canonical && account.effectiveRole === 'owner';
+          const canViewMembers = canonical && canManageAccount(account.effectiveRole);
+          const canGrantAccess = canonical && account.effectiveRole === 'owner';
+          const canRename = !canonical || canViewMembers;
           const canShareLegacy = !canonical && isOwner && (account.accessLevel === 'owner' || isOwnerOfAccount);
           const summary = account.summary || {};
           const sharedUsers = Array.isArray(account.sharedUsers) ? account.sharedUsers : [];
@@ -329,18 +384,22 @@ function AccountManagement() {
 
               <div className="account-card-body">
                 <dl className="account-details">
-                  <div className="account-info">
-                    <dt className="label">{canonical ? 'Primary Owner' : 'Owner'}</dt>
-                    <dd className="value">{account.owner?.email || account.email || '-'}</dd>
-                  </div>
-                  <div className="account-info">
-                    <dt className="label">{canonical ? 'Your access' : 'Shared Users'}</dt>
-                    <dd className="value">
-                      {canonical ? (
-                        <span className="account-role-badge">{canManageOwners ? 'Owner' : 'Editor'}</span>
-                      ) : (summary.sharedUsersCount || sharedUsers.length || 0)}
-                    </dd>
-                  </div>
+                  {!canViewMembers && (
+                    <>
+                      <div className="account-info">
+                        <dt className="label">Owner</dt>
+                        <dd className="value">{account.owner?.email || account.email || '-'}</dd>
+                      </div>
+                      <div className="account-info">
+                        <dt className="label">{canonical ? 'Your access' : 'Shared Users'}</dt>
+                        <dd className="value">
+                          {canonical ? (
+                            <span className="account-role-badge">{accountRoleLabels[account.effectiveRole]}</span>
+                          ) : (summary.sharedUsersCount || sharedUsers.length || 0)}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                   <div className="account-info">
                     <dt className="label">Created</dt>
                     <dd className="value">{account.createdAt ? new Date(account.createdAt).toLocaleDateString() : '-'}</dd>
@@ -370,6 +429,12 @@ function AccountManagement() {
                   </div>
                 </div>
 
+                {canViewMembers && (
+                  <AccountMembers account={account} canModifyMembers={canGrantAccess}
+                    revision={memberRevisions[account._id] || 0} onConfirm={confirmAccessChange}
+                    disabled={Boolean(pendingAction)} viewerId={user?.id} />
+                )}
+
                 {canShareLegacy && (
                   <div className="share-section">
                     <h4>Shared Access</h4>
@@ -377,14 +442,14 @@ function AccountManagement() {
                     {sharedUsers.map((entry) => (
                       <div key={`${account._id}-${entry.userId}`} className="share-row">
                         <span className="share-email">{entry.name ? `${entry.name} — ${entry.email}` : entry.email}</span>
-                        <span className="share-level">{entry.accessLevel || 'editor'}</span>
+                        <span className="account-role-badge">{accountRoleLabels[entry.accessLevel] || accountRoleLabels.editor}</span>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              {editingId !== account._id && (!canonical || canManageOwners) && (
+              {editingId !== account._id && canRename && (
                 <div className="account-card-footer">
                   <button
                     type="button"
@@ -394,10 +459,12 @@ function AccountManagement() {
                   >
                     Edit Name
                   </button>
-                  {canManageOwners && (
-                    <button type="button" className="btn btn-primary" onClick={() => openOwners(account)}
+                  {canGrantAccess && (
+                    <button type="button" className="btn btn-primary" onClick={() => openAccess(account)}
+                      aria-expanded={showAccountAccess && activeAccountId === account._id}
+                      aria-controls={showAccountAccess && activeAccountId === account._id ? 'manage-account-access' : undefined}
                       disabled={Boolean(pendingAction)}>
-                      Manage Owners
+                      Manage Access
                     </button>
                   )}
                   {canShareLegacy && (
@@ -437,15 +504,19 @@ function AccountManagement() {
         )}
       </section>
 
-      {ownersAccount && ownersAccount._id === currentAccount?.id && (
-        <AccountOwnersDialog key={ownersAccount._id} account={ownersAccount} userId={user?.id}
-          onClose={() => setOwnersAccount(null)}
-          onChanged={showSuccess}
-          onSelfRemoved={() => {
-            setOwnersAccount(null);
-            showSuccess('Owner access removed. Sign in again to use your Editor access.');
-            logout();
-          }} />
+      {showAccountAccess && (
+        <AccountAccess key={activeAccountId} account={currentAccount} sectionRef={accountAccessSection}
+          onConfirm={confirmAccessChange} disabled={Boolean(pendingAction)} />
+      )}
+
+      {transferableAccounts.length > 0 && (
+        <AccountOwnershipTransfer accounts={transferableAccounts} activeAccountId={activeAccountId} revision={memberRevisions}
+          onConfirm={confirmAccessChange} disabled={Boolean(pendingAction)} />
+      )}
+
+      {accessVerification && accessVerification.accountId === activeAccountId && currentAccount.effectiveRole === 'owner' && (
+        <OwnerTwoFactorDialog request={accessVerification} onClose={() => setAccessVerification(null)}
+          contentClassName={accessVerification.danger ? 'account-access-verification account-access-danger' : 'account-access-verification'} />
       )}
 
       <Modal

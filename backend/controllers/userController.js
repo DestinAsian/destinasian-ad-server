@@ -1,7 +1,10 @@
 const User = require('../models/User');
 const Account = require('../models/Account');
 const AccountMembership = require('../models/AccountMembership');
-const { isSystemAdmin, systemSessionAuthorized } = require('../services/accountAuthorizationService');
+const {
+  getAccountAccess, getCanonicalAccountRole, isLegacyOwner, isSystemAdmin, needsAccountTwoFactor,
+  sameId, systemSessionAuthorized
+} = require('../services/accountAuthorizationService');
 const { validatePassword } = require('../utils/passwordPolicy');
 const { logSecurityEvent } = require('../services/securityAuditService');
 const { revokeAllUserSessions } = require('../services/authSessionService');
@@ -17,6 +20,7 @@ const toSafeUser = (user) => ({
   name: user.name,
   email: user.email,
   role: normalizeRole(user.role),
+  systemRole: isSystemAdmin(user) ? 'platform_admin' : null,
   twoFactorEnabled: Boolean(user.twoFactorEnabled),
   twoFactorSetupRequired: normalizeRole(user.role) === 'owner' && !user.twoFactorEnabled,
   status: user.isActive === false ? 'disabled' : 'active',
@@ -34,17 +38,54 @@ const toSafeUser = (user) => ({
 const ensureEditorRole = (user) => normalizeRole(user.role) === 'editor' && !isSystemAdmin(user);
 const sessionVersionFilter = (user) => user.tokenVersion || { $in: [0, null] };
 
+async function getDirectoryRoles(req, users, canListAllUsers) {
+  const access = await getAccountAccess(req.user, req.user.accountId);
+  if (!access) return new Map();
+
+  const { account, role } = access;
+  if (needsAccountTwoFactor(account, role) && (!req.user.twoFactorEnabled || !req.auth?.twoFactorVerified)) {
+    return new Map();
+  }
+  if (!canListAllUsers) return new Map([[String(req.user._id), role]]);
+
+  if (account.membershipMode === 'canonical') {
+    const members = await AccountMembership.find({ accountId: account._id, status: 'active' })
+      .select('userId role').lean();
+    return new Map(members.map(({ userId, role: memberRole }) => [
+      String(userId), getCanonicalAccountRole(account, userId, memberRole)
+    ]));
+  }
+
+  const legacyAccount = await Account.findOne({ _id: account._id, isActive: true, membershipMode: { $ne: 'canonical' } })
+    .select('owner sharedUsers.user').lean();
+  if (!legacyAccount) return new Map();
+
+  const sharedUserIds = new Set((legacyAccount.sharedUsers || []).map(({ user }) => String(user)));
+  return new Map(users.map((user) => {
+    const userId = String(user._id);
+    const role = isLegacyOwner(user)
+      ? (sameId(legacyAccount.owner, user._id) ? 'owner' : null)
+      : (sharedUserIds.has(userId) ? 'editor' : null);
+    return [userId, role];
+  }));
+}
+
 exports.getUsers = async (req, res) => {
   try {
-    const filter = systemSessionAuthorized(req.user, req.auth) ? {} : { _id: req.user._id };
+    const canListAllUsers = systemSessionAuthorized(req.user, req.auth);
+    const filter = canListAllUsers ? {} : { _id: req.user._id };
     const users = await User.find(filter)
       .sort({ createdAt: 1 })
       .select('-password -resetPasswordToken -resetPasswordExpire')
       .populate('accounts', '_id name');
+    const roles = await getDirectoryRoles(req, users, canListAllUsers);
 
     res.json({
       success: true,
-      users: users.map(toSafeUser)
+      users: users.map((user) => ({
+        ...toSafeUser(user),
+        effectiveRole: user.isActive === false ? null : (roles.get(String(user._id)) ?? null)
+      }))
     });
   } catch (error) {
     res.status(500).json({
