@@ -73,6 +73,9 @@ export function channelSaveConfirmation(channel, form, removedBannerIds, isRunni
 
 export function channelFormFailure(error, action, name) {
   const message = getApiErrorMessage(error, "Something went wrong. Try again.");
+  if (error?.response?.data?.code === "CHANNEL_ACCOUNT_CHANGED") {
+    return { message };
+  }
   if (/name (?:is required|already exists)/i.test(message)) {
     return { field: "name", message: /required/i.test(message) ? "Enter a channel name." : "This name is already in use." };
   }

@@ -8,8 +8,11 @@ const User = require('../models/User');
 const {
   getAccountAccess, listAccessibleAccounts, needsAccountTwoFactor, canManageAccount
 } = require('../services/accountAuthorizationService');
-const { createCanonicalAccount, invalidateMembershipSessions, accessError } = require('../services/accountMembershipService');
+const {
+  createCanonicalAccount, invalidateMembershipSessions, invalidateLegacyAccountSessions, accessError
+} = require('../services/accountMembershipService');
 const { runAtomicMutation } = require('../services/transactionService');
+const { verifyActorTwoFactor } = require('../services/twoFactorService');
 
 const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 const normalizeRole = (role) => {
@@ -32,17 +35,19 @@ function canUseAccount(req, account, role) {
     || (req.user.twoFactorEnabled && req.auth.twoFactorVerified);
 }
 
-const populateAccount = (query) => query.populate('owner', 'name email')
-  .populate('sharedUsers.user', 'name email role isActive');
+const sharedUsersPopulation = { path: 'sharedUsers.user', select: 'name email role isActive' };
+const canViewSharedUsers = (account) => canManageAccount(account.$locals.effectiveRole);
 
 const findAccessibleAccountById = async (accountId, req) => {
   const access = await getAccountAccess(req.user, accountId);
   if (!access || !canUseAccount(req, access.account, access.role)) return null;
-  const account = await populateAccount(Account.findOne({
+  const account = await Account.findOne({
     _id: accountId, isActive: true,
     ...(access.account.membershipMode === 'canonical' ? { membershipRevision: access.account.membershipRevision } : {})
-  }));
-  if (account) account.$locals.effectiveRole = access.role;
+  }).populate('owner', 'name email');
+  if (!account) return null;
+  account.$locals.effectiveRole = access.role;
+  if (canViewSharedUsers(account)) await account.populate(sharedUsersPopulation);
   return account;
 };
 
@@ -87,7 +92,7 @@ const formatAccount = ({ account, viewerUserId, summaryByAccountId = new Map() }
     accessLevel: account.membershipMode === 'canonical'
       ? account.$locals.effectiveRole
       : account.getAccessLevelForUser(viewerUserId),
-    sharedUsers: formatSharedUsers(account.sharedUsers || []),
+    ...(canViewSharedUsers(account) ? { sharedUsers: formatSharedUsers(account.sharedUsers || []) } : {}),
     summary,
     isActive: account.isActive !== false,
     createdAt: account.createdAt,
@@ -176,10 +181,11 @@ const getAccessibleAccounts = async (req) => {
   const access = (await listAccessibleAccounts(req.user)).filter((account) =>
     canUseAccount(req, account, account.effectiveRole));
   const roles = new Map(access.map((account) => [String(account._id), account.effectiveRole]));
-  const accounts = await populateAccount(Account.find({
+  const accounts = await Account.find({
     _id: { $in: access.map((account) => account._id) }, isActive: true
-  }).sort({ updatedAt: -1 }));
+  }).sort({ updatedAt: -1 }).populate('owner', 'name email');
   for (const account of accounts) account.$locals.effectiveRole = roles.get(String(account._id));
+  await Account.populate(accounts.filter(canViewSharedUsers), sharedUsersPopulation);
   return accounts;
 };
 
@@ -267,40 +273,38 @@ exports.getAccount = async (req, res) => {
 };
 
 // Update account
+async function verifyLegacyAccountStepUp(req, session) {
+  if (req.auth?.source !== 'cookie' || !req.auth.twoFactorVerified) {
+    throw accessError(403, 'ACCOUNT_OWNER_SESSION_REQUIRED', 'Sign in with 2FA to manage this account.');
+  }
+  await verifyActorTwoFactor({ actor: req.user, token: req.body?.twoFactorToken ?? req.get('x-2fa-token'), session });
+}
+
 exports.updateAccount = async (req, res) => {
   try {
     const account = await findAccessibleAccountById(req.params.id, req);
     if (!account) return res.status(404).json({ error: 'Account not found' });
 
-    const canonical = account.membershipMode === 'canonical';
-    if (canonical && (req.body.isActive !== undefined || !canManageAccount(account.$locals.effectiveRole))) {
+    if (!canManageAccount(account.$locals.effectiveRole)) {
       return res.status(403).json({
-        error: 'Only an Owner or Administrator may rename this account. Account lifecycle changes are not available here.'
+        code: 'ACCOUNT_RENAME_FORBIDDEN',
+        error: 'Only an Owner or Administrator may rename this account.'
       });
     }
-    const isOwnerOfAccount = toIdString(account.owner?._id || account.owner) === toIdString(req.user.id);
-    const userRole = normalizeRole(req.user.role);
+
+    const canonical = account.membershipMode === 'canonical';
+    if (canonical && req.body.isActive !== undefined) {
+      return res.status(403).json({
+        error: 'Account lifecycle changes are not available here.'
+      });
+    }
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
 
     if (!name) {
       return res.status(400).json({ error: 'Account name is required' });
     }
 
-    if (userRole !== 'owner' && !isOwnerOfAccount) {
-      const disallowedFields = Object.keys(req.body).filter((field) => field !== 'name');
-      if (disallowedFields.length > 0) {
-        return res.status(403).json({
-          error: 'Editors can only edit account name.'
-        });
-      }
-    }
-
-    if (userRole === 'owner' && isOwnerOfAccount) {
-      if (req.body.isActive !== undefined) {
-        account.isActive = Boolean(req.body.isActive);
-      }
-    }
-
+    const deactivate = !canonical && req.body.isActive !== undefined && !Boolean(req.body.isActive);
     const duplicate = await Account.findOne({
       _id: { $ne: account._id },
       owner: account.owner,
@@ -311,7 +315,22 @@ exports.updateAccount = async (req, res) => {
       return res.status(409).json({ error: 'Account name already exists for this owner' });
     }
 
-    if (canonical) {
+    let deactivated;
+    if (deactivate) {
+      deactivated = await runAtomicMutation(async (session) => {
+        const saved = await Account.findOneAndUpdate({
+          _id: account._id, owner: req.user._id, isActive: true, membershipMode: { $ne: 'canonical' }
+        }, {
+          $set: { name, isActive: false }, $inc: { membershipRevision: 1 }
+        }, { new: true, runValidators: true, session });
+        if (!saved) throw accessError(409, 'ACCOUNT_ACCESS_CHANGED', 'Account access changed. Reload and retry.');
+        await verifyLegacyAccountStepUp(req, session);
+        await invalidateLegacyAccountSessions(saved, session);
+        return saved;
+      }, { requireTransaction: true });
+      deactivated.$locals.effectiveRole = 'owner';
+      await deactivated.populate([{ path: 'owner', select: 'name email' }, sharedUsersPopulation]);
+    } else if (canonical) {
       const revision = account.membershipRevision;
       const update = await Account.updateOne({
         _id: account._id, membershipMode: 'canonical', isActive: true, membershipRevision: revision
@@ -322,7 +341,8 @@ exports.updateAccount = async (req, res) => {
       await account.save();
     }
 
-    const refreshed = await findAccessibleAccountById(account._id, req);
+    const refreshed = deactivated || await findAccessibleAccountById(account._id, req);
+    if (!refreshed) return res.status(404).json({ error: 'Account not found' });
     const summaryByAccountId = await loadSummaryByAccountIds([refreshed._id]);
     const key = toIdString(refreshed._id);
     const mergedSummary = {
@@ -338,7 +358,7 @@ exports.updateAccount = async (req, res) => {
       })
     );
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    res.status(error.statusCode || 400).json({ code: error.statusCode ? error.code : undefined, error: error.message });
   }
 };
 
@@ -351,28 +371,29 @@ exports.deleteAccount = async (req, res) => {
     if (!account || account.isActive === false) return res.status(404).json({ error: 'Account not found' });
     if (!ensureAccountOwnership(account, req.user.id, res, 'Not authorized to delete this account')) return;
 
-    const [campaignCount, inventoryCount, adUnitCount, reportCount] = await Promise.all([
-      Campaign.countDocuments({ account: account._id }),
-      Inventory.countDocuments({ account: account._id }),
-      AdUnit.countDocuments({ account: account._id }),
-      AdDailyStat.countDocuments({ account: account._id })
-    ]);
+    await runAtomicMutation(async (session) => {
+      const deleted = await Account.findOneAndDelete({
+        _id: account._id, owner: req.user._id, isActive: true, membershipMode: { $ne: 'canonical' }
+      }, { session });
+      if (!deleted) throw accessError(409, 'ACCOUNT_ACCESS_CHANGED', 'Account access changed. Reload and retry.');
+      await verifyLegacyAccountStepUp(req, session);
 
-    if (campaignCount > 0 || inventoryCount > 0 || adUnitCount > 0 || reportCount > 0) {
-      return res.status(400).json({
-        error: 'Account cannot be deleted while it still has campaigns, inventories, ad units, or reports.'
-      });
-    }
+      for (const Model of [Campaign, Inventory, AdUnit, AdDailyStat]) {
+        if (await Model.exists({ account: deleted._id }).session(session)) {
+          throw accessError(400, 'ACCOUNT_HAS_DATA',
+            'Account cannot be deleted while it still has campaigns, inventories, ad units, or reports.');
+        }
+      }
 
-    await Account.findByIdAndDelete(account._id);
-    await User.updateMany(
-      { accounts: account._id },
-      { $pull: { accounts: account._id } }
-    );
+      await invalidateLegacyAccountSessions(deleted, session);
+      await User.updateMany(
+        { accounts: deleted._id }, { $pull: { accounts: deleted._id } }, { session }
+      );
+    }, { requireTransaction: true });
 
     res.json({ message: 'Account deleted successfully' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.statusCode || 500).json({ code: error.statusCode ? error.code : undefined, error: error.message });
   }
 };
 
@@ -393,8 +414,11 @@ exports.getAccountStats = async (req, res) => {
       revenue: 0
     };
 
+    const accountData = account.toObject();
+    if (!canViewSharedUsers(account)) delete accountData.sharedUsers;
+
     res.json({
-      ...account.toObject(),
+      ...accountData,
       stats: {
         campaigns: summary.campaignCount || 0,
         activeCampaigns: summary.activeCampaignCount || 0,
@@ -422,6 +446,7 @@ async function mutateLegacyShares(req, res, updateShares) {
         _id: accountId, owner: req.user._id, isActive: true, membershipMode: { $ne: 'canonical' }
       }, { $inc: { membershipRevision: 1 } }, { session });
       if (!account) throw accessError(404, 'LEGACY_SHARE_UNAVAILABLE', 'This legacy account is unavailable for sharing.');
+      await verifyLegacyAccountStepUp(req, session);
 
       const before = new Map(account.sharedUsers.map((entry) => [String(entry.user), entry.accessLevel]));
       await updateShares(account, session);

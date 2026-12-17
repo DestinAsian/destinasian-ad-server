@@ -7,7 +7,6 @@ import OwnerTwoFactorDialog from '../components/OwnerTwoFactorDialog';
 import TwoFactorSetup from './TwoFactorSetup';
 import { accountAPI, userAPI } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
-import { useConfirm } from '../contexts/ConfirmContext';
 import { getApiErrorMessage } from '../utils/apiError';
 import { accountRoleLabels, canManageAccount, isPlatformAdmin } from '../utils/accountPermissions';
 import { sortSelectedFirst } from '../utils/listOrdering';
@@ -21,7 +20,6 @@ function AccountManagement() {
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
   const { notifyError: setError, notifySuccess: setSuccessMessage } = useToast();
-  const confirmAction = useConfirm();
 
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
@@ -34,11 +32,11 @@ function AccountManagement() {
   const accountAccessSection = useRef(null);
   const [showTwoFactorSetup, setShowTwoFactorSetup] = useState(false);
 
+  const [legacyVerification, setLegacyVerification] = useState(null);
   const [shareModalAccount, setShareModalAccount] = useState(null);
   const [availableShareUsers, setAvailableShareUsers] = useState([]);
   const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [loadingShareUsers, setLoadingShareUsers] = useState(false);
-  const [sharingSubmitting, setSharingSubmitting] = useState(false);
 
   const isOwner = user?.role === 'owner';
   const canCreateAccount = isPlatformAdmin(user);
@@ -207,28 +205,25 @@ function AccountManagement() {
     }
   };
 
-  const handleDeleteAccount = async (account) => {
-    const confirmed = await confirmAction({
+  const handleDeleteAccount = (account) => {
+    if (pendingAction || legacyVerification) return;
+    setLegacyVerification({
       title: 'Delete account?',
-      message: `The account "${account.name}" will be permanently deleted.`,
-      confirmLabel: 'Delete account',
-      footerAction: true,
-      compactActions: true,
+      message: `The account "${account.name}" will be permanently deleted. You’ll need to sign in again.`,
+      confirmLabel: 'Verify & Delete',
+      failure: 'Failed to delete account.',
       danger: true,
+      onVerify: async (twoFactorToken) => {
+        setPendingAction({ type: 'delete', id: account._id });
+        try {
+          await accountAPI.delete(account._id, { twoFactorToken });
+          showSuccess('Account deleted successfully');
+          await logout();
+        } finally {
+          setPendingAction(null);
+        }
+      }
     });
-    if (!confirmed) return;
-
-    try {
-      if (pendingAction) return;
-      setPendingAction({ type: 'delete', id: account._id });
-      await accountAPI.delete(account._id);
-      showSuccess('Account deleted successfully');
-      await fetchAccounts({ silent: true });
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to delete account'));
-    } finally {
-      setPendingAction(null);
-    }
   };
 
   const openShareModal = async (account) => {
@@ -263,7 +258,6 @@ function AccountManagement() {
   };
 
   const closeShareModal = () => {
-    if (sharingSubmitting) return;
     setShareModalAccount(null);
     setAvailableShareUsers([]);
     setSelectedUserIds([]);
@@ -282,19 +276,19 @@ function AccountManagement() {
     });
   };
 
-  const handleSaveShare = async () => {
-    if (!shareModalAccount?._id) return;
-    try {
-      setSharingSubmitting(true);
-      await accountAPI.syncShare(shareModalAccount._id, { userIds: selectedUserIds });
-      showSuccess('Account sharing updated successfully');
-      closeShareModal();
-      await fetchAccounts({ silent: true });
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to share account'));
-    } finally {
-      setSharingSubmitting(false);
-    }
+  const handleSaveShare = () => {
+    if (!shareModalAccount?._id || legacyVerification) return;
+    setLegacyVerification({
+      message: `Enter your authenticator code to update access to "${shareModalAccount.name}".`,
+      confirmLabel: 'Verify & Share',
+      failure: 'Failed to share account.',
+      onVerify: async (twoFactorToken) => {
+        await accountAPI.syncShare(shareModalAccount._id, { userIds: selectedUserIds, twoFactorToken });
+        showSuccess('Account sharing updated successfully');
+        closeShareModal();
+        await fetchAccounts({ silent: true });
+      }
+    });
   };
 
   if (loading) return <div className="loading">Loading accounts...</div>;
@@ -338,9 +332,9 @@ function AccountManagement() {
           {sortedAccounts.map((account) => {
           const isOwnerOfAccount = String(account?.owner?._id || '') === String(user?.id || '');
           const canonical = account.membershipMode === 'canonical';
-          const canViewMembers = canonical && canManageAccount(account.effectiveRole);
+          const canRename = canManageAccount(account.effectiveRole);
+          const canViewMembers = canonical && canRename;
           const canGrantAccess = canonical && account.effectiveRole === 'owner';
-          const canRename = !canonical || canViewMembers;
           const canShareLegacy = !canonical && isOwner && (account.accessLevel === 'owner' || isOwnerOfAccount);
           const summary = account.summary || {};
           const sharedUsers = Array.isArray(account.sharedUsers) ? account.sharedUsers : [];
@@ -348,7 +342,7 @@ function AccountManagement() {
           return (
             <div key={account._id} className="account-card">
               <div className="account-card-header">
-                {editingId === account._id ? (
+                {editingId === account._id && canRename ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -519,8 +513,12 @@ function AccountManagement() {
           contentClassName={accessVerification.danger ? 'account-access-verification account-access-danger' : 'account-access-verification'} />
       )}
 
+      {legacyVerification && (
+        <OwnerTwoFactorDialog request={legacyVerification} onClose={() => setLegacyVerification(null)} />
+      )}
+
       <Modal
-        isOpen={Boolean(shareModalAccount)}
+        isOpen={Boolean(shareModalAccount) && !legacyVerification}
         title="Share Account"
         onClose={closeShareModal}
         contentClassName="account-share-modal"
@@ -547,7 +545,6 @@ function AccountManagement() {
                       value={candidate.id}
                       checked={selectedUserIds.includes(String(candidate.id))}
                       onChange={handleShareSelectionChange}
-                      disabled={sharingSubmitting}
                     />
                     <span>{`${candidate.name || 'User'} — ${candidate.email}`}</span>
                   </label>
@@ -561,7 +558,6 @@ function AccountManagement() {
               type="button"
               className="btn btn-secondary"
               onClick={closeShareModal}
-              disabled={sharingSubmitting}
             >
               Cancel
             </button>
@@ -569,9 +565,9 @@ function AccountManagement() {
               type="button"
               className="btn btn-primary"
               onClick={handleSaveShare}
-              disabled={sharingSubmitting || loadingShareUsers}
+              disabled={loadingShareUsers}
             >
-              {sharingSubmitting ? 'Saving...' : 'Share'}
+              Share
             </button>
           </div>
         </div>

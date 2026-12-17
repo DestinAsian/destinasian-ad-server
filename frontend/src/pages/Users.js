@@ -182,15 +182,29 @@ function Users() {
     });
   };
 
-  const saveEditUser = async (targetUserId) => {
-    if (pendingAction) return;
-    setError('');
-    try {
-      setPendingAction({ type: 'edit', id: targetUserId });
-      await userAPI.update(targetUserId, editForm);
+  const saveEditUser = async (target) => {
+    if (pendingAction || ownerVerification) return;
+    const action = { type: 'edit', id: target.id };
+    const update = async (twoFactorToken) => {
+      await userAPI.update(target.id, { ...editForm, twoFactorToken });
       setEditingUserId(null);
       showSuccess('User updated successfully.');
       await loadUsers({ silent: true });
+    };
+
+    if (target.id !== user?.id && editForm.email.trim().toLowerCase() !== target.email) {
+      verifyOwnerAction({
+        message: `Enter your authenticator code to change the recovery email for "${target.name}".`,
+        confirmLabel: 'Verify & Save',
+        failure: 'Failed to update the recovery email.'
+      }, action, update);
+      return;
+    }
+
+    setError('');
+    setPendingAction(action);
+    try {
+      await update();
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to update user'));
     } finally {
@@ -311,6 +325,7 @@ function Users() {
               {sortedUsers.map((row) => {
                 const isRowPlatformAdmin = isPlatformAdmin(row);
                 const canEditRow = !isRowPlatformAdmin && row.role !== 'owner' && row.id !== user.id;
+                const canManageRecovery = canEditRow && row.canResetPassword === true;
                 const isRowEditing = editingUserId === row.id;
                 return (
                   <tr key={row.id} role="row">
@@ -328,6 +343,7 @@ function Users() {
                               type="email"
                               aria-label="Email"
                               value={editForm.email}
+                              readOnly={!canManageRecovery}
                               onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
                             />
                           </>
@@ -362,7 +378,7 @@ function Users() {
                                 <button
                                   type="button"
                                   className="btn btn-primary"
-                                  onClick={() => saveEditUser(row.id)}
+                                  onClick={() => saveEditUser(row)}
                                   disabled={Boolean(pendingAction)}
                                 >
                                   {pendingAction?.type === 'edit' && pendingAction.id === row.id
@@ -378,9 +394,11 @@ function Users() {
                                 <button type="button" className="btn btn-secondary" onClick={() => beginEditUser(row)} disabled={Boolean(pendingAction)}>
                                   Edit
                                 </button>
-                                <button type="button" className="btn btn-secondary" onClick={() => setResetPasswordUserId(row.id)} disabled={Boolean(pendingAction)}>
-                                  Reset Password
-                                </button>
+                                {canManageRecovery && (
+                                  <button type="button" className="btn btn-secondary" onClick={() => setResetPasswordUserId(row.id)} disabled={Boolean(pendingAction)}>
+                                    Reset Password
+                                  </button>
+                                )}
                                 <button type="button" className="btn btn-secondary" onClick={() => handleToggleStatus(row)} disabled={Boolean(pendingAction)}>
                                   {pendingAction?.type === 'status' && pendingAction.id === row.id
                                     ? 'Updating…'

@@ -38,6 +38,39 @@ export const ensureCsrfToken = async (force = false) => {
   return csrfRequest;
 };
 
+let sessionRequestQueue = Promise.resolve();
+const withSessionLock = (action) => {
+  if (navigator.locks?.request) return navigator.locks.request('destinasian-auth-refresh', action);
+
+  const pending = sessionRequestQueue.then(action);
+  sessionRequestQueue = pending.catch(() => {});
+  return pending;
+};
+
+const readCurrentSession = () => fetch(`${API_BASE_URL}/auth/me`, { credentials: 'include', cache: 'no-store' });
+
+const refreshErrorMessage = (error) => error?.status === 409
+  ? 'Session refresh is still in progress. Try again in a moment.'
+  : 'Unable to verify your session because the server or network is temporarily unavailable.';
+
+const sessionVerificationError = (status) => {
+  const error = new Error(refreshErrorMessage({ status }));
+  error.status = status;
+  return error;
+};
+
+const recoverCurrentSession = async (refreshStatus) => {
+  // With no cross-tab lock, a losing request can return before the winner's cookies arrive.
+  const retryDelays = refreshStatus === 409 ? [0, 100, 250, 500, 1000] : [0];
+  for (const delay of retryDelays) {
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    const session = await readCurrentSession();
+    if (session.ok) return session.json();
+    if (session.status !== 401 && session.status !== 403) throw sessionVerificationError(session.status);
+  }
+  return null;
+};
+
 let fetchRefreshPromise;
 const refreshSessionWithFetch = async (requestRevision) => {
   if (!fetchRefreshPromise) {
@@ -59,19 +92,20 @@ const refreshSessionWithFetch = async (requestRevision) => {
           response = await request();
         }
       }
-      if (!response.ok) {
-        const error = new Error('Session could not be refreshed.');
-        error.status = response.status;
-        throw error;
+      let data;
+      if (response.ok) {
+        data = await response.json();
+        try { localStorage.setItem(REFRESH_REVISION_KEY, `${Date.now()}:${Math.random()}`); } catch { /* storage may be disabled */ }
+      } else {
+        if ([401, 403, 409].includes(response.status)) {
+          data = await recoverCurrentSession(response.status);
+        }
+        if (!data) throw sessionVerificationError(response.status);
       }
-      const data = await response.json();
-      try { localStorage.setItem(REFRESH_REVISION_KEY, `${Date.now()}:${Math.random()}`); } catch { /* storage may be disabled */ }
       window.dispatchEvent(new CustomEvent('auth:session-refreshed', { detail: data }));
       return data;
     };
-    fetchRefreshPromise = (navigator.locks?.request
-      ? navigator.locks.request('destinasian-auth-refresh', performRefresh)
-      : performRefresh()).finally(() => {
+    fetchRefreshPromise = withSessionLock(performRefresh).finally(() => {
       fetchRefreshPromise = null;
     });
   }
@@ -83,12 +117,8 @@ export const initializeAuthSession = async () => {
   if (data) return data;
   // Another tab already rotated the cookie. Read the session instead of
   // consuming the newly issued refresh token again.
-  const response = await fetch(`${API_BASE_URL}/auth/me`, { credentials: 'include' });
-  if (!response.ok) {
-    const error = new Error('Unable to verify your session.');
-    error.status = response.status;
-    throw error;
-  }
+  const response = await readCurrentSession();
+  if (!response.ok) throw sessionVerificationError(response.status);
   return response.json();
 };
 
@@ -135,12 +165,14 @@ export const secureFetch = async (path, options = {}) => {
       window.dispatchEvent(new Event('auth:session-expired'));
     } else {
       window.dispatchEvent(new CustomEvent('auth:session-warning', {
-        detail: 'Unable to verify your session because the network is unavailable.'
+        detail: refreshErrorMessage(refreshError)
       }));
     }
     return response;
   }
 };
+
+export const endAuthSession = () => withSessionLock(() => secureFetch('/auth/logout', { method: 'POST' }));
 
 const axiosInstance = axios.create({
   baseURL: API_BASE_URL,
@@ -181,7 +213,7 @@ axiosInstance.interceptors.response.use(
           window.dispatchEvent(new Event('auth:session-expired'));
         } else {
           window.dispatchEvent(new CustomEvent('auth:session-warning', {
-            detail: 'Unable to verify your session because the network is unavailable.'
+            detail: refreshErrorMessage(refreshError)
           }));
         }
       }
@@ -269,7 +301,7 @@ export const accountAPI = {
   getAll: () => axiosInstance.get('/accounts'),
   create: (data) => axiosInstance.post('/accounts', data),
   update: (id, data) => axiosInstance.put(`/accounts/${id}`, data),
-  delete: (id) => axiosInstance.delete(`/accounts/${id}`),
+  delete: (id, data) => axiosInstance.delete(`/accounts/${id}`, { data }),
   syncShare: (id, data) => axiosInstance.put(`/accounts/${id}/share`, data),
   getMembers: (id, signal) => axiosInstance.get(`/accounts/${id}/members`, { signal }),
   grantMember: (id, data) => axiosInstance.post(`/accounts/${id}/members`, data),

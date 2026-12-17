@@ -1,14 +1,19 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { initializeAuthSession, secureFetch } from '../services/api';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { endAuthSession, initializeAuthSession, secureFetch } from '../services/api';
 
 const AuthContext = createContext();
+const SESSION_LOGOUT_KEY = 'da-session-logout';
 const normalizeRole = (role) => (role === 'owner' || role === 'admin' ? 'owner' : 'editor');
 
 const clearLegacyAuthStorage = () => {
-  localStorage.removeItem('authToken');
-  localStorage.removeItem('user');
-  localStorage.removeItem('currentAccount');
-  localStorage.removeItem('accounts');
+  try {
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('user');
+    localStorage.removeItem('currentAccount');
+    localStorage.removeItem('accounts');
+  } catch {
+    // A browser can restrict storage while allowing the authenticated API.
+  }
 };
 
 const parseResponse = async (response, fallbackMessage) => {
@@ -39,8 +44,14 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [ownerExists, setOwnerExists] = useState(true);
   const [sessionValidationWarning, setSessionValidationWarning] = useState('');
+  const activeSessionTag = useRef(null);
+  const revokedSessionTags = useRef(new Set());
+  const logoutChannel = useRef(null);
 
   const applyAuthenticatedResponse = useCallback((data) => {
+    const sessionTag = data?.sessionTag;
+    if (revokedSessionTags.current.has(sessionTag)) return false;
+    activeSessionTag.current = sessionTag || null;
     const normalizedUser = data?.user
       ? { ...data.user, role: normalizeRole(data.user.role) }
       : null;
@@ -50,9 +61,11 @@ export const AuthProvider = ({ children }) => {
     setOwnerExists(true);
     setSessionValidationWarning('');
     clearLegacyAuthStorage();
+    return true;
   }, []);
 
   const clearSessionState = useCallback(() => {
+    activeSessionTag.current = null;
     setUser(null);
     setCurrentAccount(null);
     setAccounts([]);
@@ -63,6 +76,41 @@ export const AuthProvider = ({ children }) => {
     setSessionValidationWarning('');
     clearLegacyAuthStorage();
   }, []);
+
+  const handleRevokedSessions = useCallback((tags) => {
+    if (!Array.isArray(tags)) return;
+    for (const tag of tags) {
+      if (typeof tag === 'string' && tag) revokedSessionTags.current.add(tag);
+    }
+    if (revokedSessionTags.current.has(activeSessionTag.current)) clearSessionState();
+  }, [clearSessionState]);
+
+  useEffect(() => {
+    const handleStorage = ({ key, newValue }) => {
+      if (key !== SESSION_LOGOUT_KEY || !newValue) return;
+      try {
+        handleRevokedSessions(JSON.parse(newValue));
+      } catch {
+        // Ignore unrelated or malformed storage values.
+      }
+    };
+    const handleMessage = ({ data }) => handleRevokedSessions(data);
+    try {
+      if (typeof BroadcastChannel === 'function') {
+        logoutChannel.current = new BroadcastChannel(SESSION_LOGOUT_KEY);
+        logoutChannel.current.addEventListener('message', handleMessage);
+      }
+    } catch {
+      // Storage events also carry logout notifications.
+    }
+
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      logoutChannel.current?.close();
+      logoutChannel.current = null;
+    };
+  }, [handleRevokedSessions]);
 
   useEffect(() => {
     const handleExpiredSession = () => clearSessionState();
@@ -87,7 +135,9 @@ export const AuthProvider = ({ children }) => {
         applyAuthenticatedResponse(await initializeAuthSession());
       } catch (error) {
         if (error.status !== 401 && error.status !== 403) {
-          setSessionValidationWarning('Unable to verify your session because the server or network is temporarily unavailable.');
+          setSessionValidationWarning(error.status === 409
+            ? error.message
+            : 'Unable to verify your session because the server or network is temporarily unavailable.');
         }
       }
 
@@ -106,6 +156,10 @@ export const AuthProvider = ({ children }) => {
     initAuth();
   }, [applyAuthenticatedResponse]);
 
+  const requireCurrentSession = (data) => {
+    if (!applyAuthenticatedResponse(data)) throw new Error('Session ended. Please sign in again.');
+  };
+
   const login = async (email, password) => {
     try {
       const response = await secureFetch('/auth/login', {
@@ -121,7 +175,7 @@ export const AuthProvider = ({ children }) => {
         setTwoFactorPendingAccount(data.currentAccount || null);
         return { success: false, requiresTwoFactor: true };
       }
-      applyAuthenticatedResponse(data);
+      requireCurrentSession(data);
       return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
@@ -137,7 +191,7 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ challengeToken: twoFactorChallenge, token })
       });
       const data = await parseResponse(response, 'Invalid two-factor code');
-      applyAuthenticatedResponse(data);
+      requireCurrentSession(data);
       setTwoFactorChallenge(null);
       setTwoFactorPendingUser(null);
       setTwoFactorPendingAccounts([]);
@@ -156,7 +210,7 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ name, email, password, passwordConfirm, accountName })
       });
       const data = await parseResponse(response, 'Registration failed');
-      applyAuthenticatedResponse(data);
+      requireCurrentSession(data);
       return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
@@ -199,7 +253,7 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ accountId })
       });
       const data = await parseResponse(response, 'Failed to select account');
-      applyAuthenticatedResponse(data);
+      requireCurrentSession(data);
       return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
@@ -227,9 +281,27 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
-    const logoutRequest = secureFetch('/auth/logout', { method: 'POST' }).catch(() => null);
-    clearSessionState();
-    await logoutRequest;
+    const sessionAtStart = activeSessionTag.current;
+    try {
+      const response = await endAuthSession();
+      const { sessionTags } = await parseResponse(response, 'Unable to sign out right now. Please try again.');
+      if (activeSessionTag.current === sessionAtStart) clearSessionState();
+      handleRevokedSessions(sessionTags);
+      if (sessionTags?.length) {
+        try {
+          logoutChannel.current?.postMessage(sessionTags);
+        } catch {
+          // Fall back to storage events.
+        }
+        try {
+          localStorage.setItem(SESSION_LOGOUT_KEY, JSON.stringify(sessionTags));
+        } catch {
+          // BroadcastChannel can still deliver the notification.
+        }
+      }
+    } catch (error) {
+      setSessionValidationWarning('Unable to confirm sign-out. Please try again.');
+    }
   };
 
   const getTwoFactorStatus = async () => {
@@ -258,7 +330,7 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ token: setupToken })
       });
       const data = await parseResponse(response, 'Failed to verify 2FA setup');
-      applyAuthenticatedResponse(data);
+      requireCurrentSession(data);
       return { success: true, data };
     } catch (error) {
       return { success: false, error: error.message };

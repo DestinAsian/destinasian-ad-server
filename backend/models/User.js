@@ -59,6 +59,10 @@ const userSchema = new mongoose.Schema(
     twoFactorConfirmedAt: {
       type: Date
     },
+    twoFactorLastUsedStep: {
+      type: Number,
+      select: false
+    },
     twoFactorLastVerifiedAt: {
       type: Date
     },

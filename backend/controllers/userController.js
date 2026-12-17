@@ -1,3 +1,4 @@
+const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Account = require('../models/Account');
 const AccountMembership = require('../models/AccountMembership');
@@ -8,6 +9,7 @@ const {
 const { validatePassword } = require('../utils/passwordPolicy');
 const { logSecurityEvent } = require('../services/securityAuditService');
 const { revokeAllUserSessions } = require('../services/authSessionService');
+const { verifyActorTwoFactor } = require('../services/twoFactorService');
 
 const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 const normalizeRole = (role) => {
@@ -37,6 +39,14 @@ const toSafeUser = (user) => ({
 
 const ensureEditorRole = (user) => normalizeRole(user.role) === 'editor' && !isSystemAdmin(user);
 const sessionVersionFilter = (user) => user.tokenVersion || { $in: [0, null] };
+const hasProtectedRecovery = async (user) => !ensureEditorRole(user) || Boolean(await Account.exists({ owner: user._id }));
+// Transfer Ownership changes the incoming Owner's token version in the same transaction.
+const recoveryWriteFilter = (user) => ({
+  _id: user._id,
+  role: { $nin: ['owner', 'admin'] },
+  systemRole: { $ne: 'platform_admin' },
+  tokenVersion: sessionVersionFilter(user)
+});
 
 async function getDirectoryRoles(req, users, canListAllUsers) {
   const access = await getAccountAccess(req.user, req.user.accountId);
@@ -78,13 +88,19 @@ exports.getUsers = async (req, res) => {
       .sort({ createdAt: 1 })
       .select('-password -resetPasswordToken -resetPasswordExpire')
       .populate('accounts', '_id name');
-    const roles = await getDirectoryRoles(req, users, canListAllUsers);
+    const [roles, ownerIds] = await Promise.all([
+      getDirectoryRoles(req, users, canListAllUsers),
+      canListAllUsers ? Account.distinct('owner', { owner: { $in: users.map(({ _id }) => _id) } }) : []
+    ]);
+    const accountOwners = new Set(ownerIds.map(String));
 
     res.json({
       success: true,
       users: users.map((user) => ({
         ...toSafeUser(user),
-        effectiveRole: user.isActive === false ? null : (roles.get(String(user._id)) ?? null)
+        effectiveRole: user.isActive === false ? null : (roles.get(String(user._id)) ?? null),
+        canResetPassword: canListAllUsers && ensureEditorRole(user)
+          && !sameId(user._id, req.user._id) && !accountOwners.has(String(user._id))
       }))
     });
   } catch (error) {
@@ -333,6 +349,7 @@ exports.updateUser = async (req, res) => {
     }
 
     const updatePayload = {};
+    let targetFilter = { _id: targetUser._id };
     if (typeof req.body.name === 'string') {
       updatePayload.name = req.body.name.trim();
     }
@@ -346,26 +363,49 @@ exports.updateUser = async (req, res) => {
         });
       }
 
-      const existing = await User.findOne({
-        email: normalizedEmail,
-        _id: { $ne: targetUser._id }
-      });
-      if (existing) {
-        return res.status(400).json({
-          success: false,
-          message: 'Email is already in use.'
-        });
-      }
+      if (normalizedEmail !== targetUser.email) {
+        if (!isSelf) {
+          if (await hasProtectedRecovery(targetUser)) {
+            return res.status(403).json({
+              success: false,
+              code: 'USER_RECOVERY_PROTECTED',
+              message: 'Only the Owner can change their recovery email.'
+            });
+          }
+          targetFilter = { ...recoveryWriteFilter(targetUser), email: targetUser.email };
+        }
 
-      updatePayload.email = normalizedEmail;
+        const existing = await User.exists({
+          email: normalizedEmail,
+          _id: { $ne: targetUser._id }
+        });
+        if (existing) {
+          return res.status(400).json({
+            success: false,
+            message: 'Email is already in use.'
+          });
+        }
+        updatePayload.email = normalizedEmail;
+      }
     }
 
-    const updated = await User.findByIdAndUpdate(targetUser._id, updatePayload, {
+    if (!isSelf && updatePayload.email) {
+      await verifyActorTwoFactor({ actor: req.user, token: req.body.twoFactorToken ?? req.get('x-2fa-token') });
+    }
+
+    const updated = await User.findOneAndUpdate(targetFilter, updatePayload, {
       new: true,
       runValidators: true
     })
       .select('-password -resetPasswordToken -resetPasswordExpire')
       .populate('accounts', '_id name');
+
+    if (!updated) {
+      return res.status(409).json({
+        success: false,
+        message: 'This user changed. Reload the directory and try again.'
+      });
+    }
 
     res.json({
       success: true,
@@ -373,8 +413,9 @@ exports.updateUser = async (req, res) => {
       user: toSafeUser(updated)
     });
   } catch (error) {
-    res.status(400).json({
+    res.status(error.statusCode || 400).json({
       success: false,
+      code: error.statusCode ? error.code : undefined,
       message: error.message || 'Failed to update user'
     });
   }
@@ -405,7 +446,7 @@ exports.updateUserPassword = async (req, res) => {
       });
     }
 
-    const targetUser = await User.findById(req.params.id).select('+password');
+    const targetUser = await User.findById(req.params.id).select('role systemRole tokenVersion');
     if (!targetUser) {
       return res.status(404).json({
         success: false,
@@ -413,18 +454,25 @@ exports.updateUserPassword = async (req, res) => {
       });
     }
 
-    if (!ensureEditorRole(targetUser)) {
-      return res.status(400).json({
+    if (await hasProtectedRecovery(targetUser)) {
+      return res.status(403).json({
         success: false,
-        message: 'Owner role cannot be changed.'
+        code: 'USER_RECOVERY_PROTECTED',
+        message: 'Only the Owner can reset their own password.'
       });
     }
 
-    targetUser.password = newPassword;
-    targetUser.tokenVersion = Number(targetUser.tokenVersion || 0) + 1;
-    targetUser.resetPasswordToken = undefined;
-    targetUser.resetPasswordExpire = undefined;
-    await targetUser.save();
+    const password = await bcrypt.hash(newPassword, 10);
+    const updated = await User.updateOne(recoveryWriteFilter(targetUser), {
+      $set: { password, tokenVersion: Number(targetUser.tokenVersion || 0) + 1 },
+      $unset: { resetPasswordToken: '', resetPasswordExpire: '' }
+    });
+    if (!updated.matchedCount) {
+      return res.status(409).json({
+        success: false,
+        message: 'This user changed. Reload the directory and try again.'
+      });
+    }
     await revokeAllUserSessions(targetUser._id);
     logSecurityEvent('password_changed_by_owner', {
       userId: targetUser._id

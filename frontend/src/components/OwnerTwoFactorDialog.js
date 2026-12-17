@@ -30,10 +30,10 @@ export default function OwnerTwoFactorDialog({ request, onClose, contentClassNam
       await request.onVerify(code);
       onClose();
     } catch (error) {
-      const invalidCode = error?.response?.data?.code === 'OWNER_2FA_INVALID';
+      const reason = error?.response?.data?.code;
       setError({
-        invalidCode,
-        message: invalidCode ? `Incorrect ${isOwner ? 'owner ' : ''}2FA code. Try again.`
+        invalidCode: ['OWNER_2FA_INVALID', 'OWNER_2FA_REUSED'].includes(reason),
+        message: reason === 'OWNER_2FA_INVALID' ? `Incorrect ${isOwner ? 'owner ' : ''}2FA code. Enter the current code from your authenticator.`
           : getApiErrorMessage(error, request.failure || 'Unable to complete this action.')
       });
     } finally {

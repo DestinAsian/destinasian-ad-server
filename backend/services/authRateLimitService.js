@@ -23,6 +23,7 @@ const consumeKey = async ({ scope, identifier, limit, windowMs }) => {
     ]
   };
 
+  const count = { $ifNull: ['$count', 0] };
   const update = [
     {
       $set: {
@@ -30,7 +31,7 @@ const consumeKey = async ({ scope, identifier, limit, windowMs }) => {
         count: {
           $cond: [
             activeWindowExpression,
-            { $add: [{ $ifNull: ['$count', 0] }, 1] },
+            { $cond: [{ $lt: [count, limit] }, { $add: [count, 1] }, count] },
             1
           ]
         },
@@ -44,39 +45,43 @@ const consumeKey = async ({ scope, identifier, limit, windowMs }) => {
     }
   ];
 
-  let record;
+  const reserve = () => AuthRateLimit.findOneAndUpdate({ key }, update, { upsert: true, new: false });
+  let previous;
   try {
-    record = await AuthRateLimit.findOneAndUpdate({ key }, update, {
-      upsert: true,
-      new: true
-    });
+    previous = await reserve();
   } catch (error) {
     if (error?.code !== 11000) throw error;
-    record = await AuthRateLimit.findOneAndUpdate({ key }, update, { new: true });
+    previous = await reserve();
   }
 
-  const retryAfterMs = Math.max(0, new Date(record.expiresAt).getTime() - Date.now());
+  // The pre-update state determines whether this request got a slot, even under concurrency.
+  const sameWindow = previous?.expiresAt > now;
+  const expiresAt = sameWindow ? previous.expiresAt : nextExpiry;
+  const retryAfterMs = expiresAt.getTime() - Date.now();
   return {
     key,
-    blocked: Number(record.count) > limit,
+    expiresAt,
+    blocked: Boolean(sameWindow && previous.count >= limit),
     retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000))
   };
 };
 
 const consumeAuthRateLimit = async ({ scope, identifiers, limit, windowMs }) => {
-  const normalizedIdentifiers = normalizeIdentifiers(identifiers);
-  const results = [];
-
-  for (const identifier of normalizedIdentifiers) {
-    results.push(await consumeKey({ scope, identifier, limit, windowMs }));
+  const reservations = [];
+  for (const identifier of normalizeIdentifiers(identifiers)) {
+    const result = await consumeKey({ scope, identifier, limit, windowMs });
+    // Once the IP is blocked, leave any supplied account identifier untouched.
+    if (result.blocked) return { blocked: true, retryAfterSeconds: result.retryAfterSeconds };
+    reservations.push({ key: result.key, expiresAt: result.expiresAt });
   }
+  return { blocked: false, reservations };
+};
 
-  const blockedResult = results.find((result) => result.blocked);
-  return {
-    blocked: Boolean(blockedResult),
-    retryAfterSeconds: blockedResult?.retryAfterSeconds || 0,
-    keys: results.map((result) => result.key)
-  };
+const releaseAuthRateLimit = async (reservations) => {
+  // Return only this successful request's slot, and only within its original window.
+  await AuthRateLimit.bulkWrite(reservations.map(({ key, expiresAt }) => ({
+    updateOne: { filter: { key, expiresAt, count: { $gt: 0 } }, update: { $inc: { count: -1 } } }
+  })));
 };
 
 const clearAuthRateLimit = async ({ scope, identifiers }) => {
@@ -94,5 +99,6 @@ const getRequestIp = (req) => String(
 module.exports = {
   consumeAuthRateLimit,
   clearAuthRateLimit,
+  releaseAuthRateLimit,
   getRequestIp
 };

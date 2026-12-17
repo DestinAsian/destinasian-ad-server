@@ -27,20 +27,24 @@ const generateTwoFactorSecret = ({ email }) => {
   return secret;
 };
 
-const verifyTotpToken = ({ secret, token }) => {
+const getTotpStep = ({ secret, token, allowClockSkew = false }) => {
   const normalizedToken = normalizeTotpToken(token);
   if (!normalizedToken || !secret) {
-    return false;
+    return null;
   }
 
-  return speakeasy.totp.verify({
+  const step = 30;
+  const time = Math.floor(Date.now() / 1000);
+  const match = speakeasy.totp.verifyDelta({
     secret,
     encoding: 'base32',
     token: normalizedToken,
-    window: TOTP_WINDOW,
+    window: allowClockSkew ? TOTP_WINDOW : 0,
     digits: 6,
-    step: 30
+    step,
+    time
   });
+  return match ? Math.floor(time / step) + match.delta : null;
 };
 
 const buildQrCodeDataUrl = async ({ otpauthUrl }) => {
@@ -53,7 +57,7 @@ const buildQrCodeDataUrl = async ({ otpauthUrl }) => {
 
 module.exports = {
   generateTwoFactorSecret,
-  verifyTotpToken,
+  getTotpStep,
   buildQrCodeDataUrl,
   normalizeTotpToken,
   TWO_FACTOR_ISSUER

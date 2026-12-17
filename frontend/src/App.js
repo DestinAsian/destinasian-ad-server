@@ -92,6 +92,7 @@ function App() {
   const [channelStatus, setChannelStatus] = useState(emptyFormStatus);
   const activeForm = useRef({ status: emptyFormStatus, editing: false });
   const pageHistory = useRef(null);
+  const wasAuthenticated = useRef(isAuthenticated);
   const confirmAction = useConfirm();
   const confirmBannerLeave = useConfirmBannerLeave();
   const editing = currentPage === "bannerLibrary";
@@ -123,8 +124,8 @@ function App() {
     let checkingHistory = false;
     let restoringHistory = false;
 
-    const syncPageFromLocation = () => {
-      const page = getPageFromPath();
+    const syncPageFromLocation = (signedOut = false) => {
+      const page = signedOut ? "login" : getPageFromPath();
       const nextPage = isAuthenticated
         ? getAccessibleAccountPage(authPages.has(page) && page !== "reset" ? defaultPage : page, accountRole)
         : page;
@@ -132,7 +133,7 @@ function App() {
       const channelId = getChannelFromLocation(nextPage);
       const state = window.history.state;
       const index = state?.[historyIndexKey] ?? 0;
-      const shouldRedirect = isAuthenticated && window.location.pathname !== nextPath;
+      const shouldRedirect = (isAuthenticated || signedOut) && window.location.pathname !== nextPath;
       if (shouldRedirect || state?.[historyIndexKey] === undefined) {
         const canonicalUrl = nextPage === "bannerLibrary" ? getBannerLibraryPath(channelId) : nextPath;
         window.history.replaceState({ ...state, [historyIndexKey]: index }, "", shouldRedirect ? canonicalUrl : window.location.href);
@@ -174,7 +175,19 @@ function App() {
       syncPageFromLocation();
     };
 
-    syncPageFromLocation();
+    const signedOut = wasAuthenticated.current && !isAuthenticated;
+    wasAuthenticated.current = isAuthenticated;
+    if (signedOut) {
+      setResetToken("");
+      setHeaderSearch("");
+      setSelectedBanner(null);
+      setChannelOpenRequest(null);
+      setSearchResume(null);
+      setNewAdStatus(emptyFormStatus);
+      setEditStatus(emptyFormStatus);
+      setChannelStatus(emptyFormStatus);
+    }
+    syncPageFromLocation(signedOut);
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, [isAuthenticated, accountRole, confirmBannerLeave]);

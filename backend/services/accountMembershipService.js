@@ -7,7 +7,7 @@ const { preserveAccountReportTokens } = require('./reportTokenAuthorizationServi
 const {
   systemSessionAuthorized, sameId, getCanonicalAccountRole, canManageAccount
 } = require('./accountAuthorizationService');
-const { normalizeTotpToken, verifyTotpToken } = require('../utils/twoFactor');
+const { verifySensitiveTwoFactor } = require('./twoFactorService');
 
 function accessError(statusCode, code, message) {
   return Object.assign(new Error(message), { statusCode, code });
@@ -35,6 +35,14 @@ async function invalidateMembershipSessions(userId, accountId, role, session) {
     throw accessError(409, 'ACCOUNT_MEMBER_CHANGED', 'The user changed while saving. Retry the operation.');
   }
   await revokeAllUserSessions(userId, session);
+}
+
+async function invalidateLegacyAccountSessions(account, session) {
+  const memberIds = [...new Set([
+    account.owner, ...account.sharedUsers.map(({ user }) => user)
+  ].filter(Boolean).map(String))];
+  await User.updateMany({ _id: { $in: memberIds } }, { $inc: { tokenVersion: 1 } }, { session });
+  await revokeAllUserSessions(memberIds, session);
 }
 
 async function createCanonicalAccount({ name, actor, auth }) {
@@ -77,11 +85,7 @@ async function verifyAccountManagementStepUp({ account, actor, auth, code, sessi
     throw accessError(403, 'PRIMARY_OWNER_REQUIRED', 'Only the Owner can change account access.');
   }
 
-  const token = normalizeTotpToken(code);
-  if (!token) throw accessError(403, 'OWNER_2FA_REQUIRED', 'Enter a valid 6-digit authenticator code.');
-  if (!verifyTotpToken({ secret: currentActor.twoFactorSecret, token })) {
-    throw accessError(403, 'OWNER_2FA_INVALID', 'Invalid two-factor code.');
-  }
+  await verifySensitiveTwoFactor({ user: currentActor, token: code, session });
 }
 
 async function changeAccountMembership({ accountId, targetId, targetEmail, actor, auth, code, role, grantOnly, expectedRole }) {
@@ -219,5 +223,5 @@ async function transferAccountOwnership({ accountId, targetId, actor, auth, code
 
 module.exports = {
   createCanonicalAccount, changeAccountMembership, listOwnershipTransferCandidates, transferAccountOwnership, invalidateMembershipSessions,
-  verifyAccountManagementStepUp, accessError
+  invalidateLegacyAccountSessions, verifyAccountManagementStepUp, accessError
 };

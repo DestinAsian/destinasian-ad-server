@@ -219,6 +219,13 @@ exports.syncInventoryAdUnits = syncInventoryAdUnits;
 
 exports.createInventory = async (req, res) => {
   try {
+    if (req.body?.expectedAccountId !== req.user.accountId) {
+      return res.status(409).json({
+        code: 'CHANNEL_ACCOUNT_CHANGED',
+        error: 'The active account changed. Open the channel form again in the intended account and retry.'
+      });
+    }
+
     const normalized = normalizeInventoryPayload(req.body);
     if (!normalized.name) {
       return res.status(400).json({ error: 'Inventory name is required' });

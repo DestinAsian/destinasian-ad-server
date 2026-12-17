@@ -31,13 +31,17 @@ const baseCookieOptions = () => ({
   sameSite: COOKIE_SAME_SITE
 });
 
-const setAuthCookies = (res, { accessToken, refreshToken, accessMaxAgeMs = ACCESS_TOKEN_MAX_AGE_MS }) => {
+const setAccessCookie = (res, accessToken, accessMaxAgeMs = ACCESS_TOKEN_MAX_AGE_MS) => {
   res.cookie(ACCESS_COOKIE_NAME, accessToken, {
     ...baseCookieOptions(),
     httpOnly: true,
     path: '/api',
     maxAge: accessMaxAgeMs
   });
+};
+
+const setAuthCookies = (res, { accessToken, refreshToken, accessMaxAgeMs }) => {
+  setAccessCookie(res, accessToken, accessMaxAgeMs);
   res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
     ...baseCookieOptions(),
     httpOnly: true,
@@ -83,6 +87,7 @@ module.exports = {
   ACCESS_TOKEN_EXPIRE,
   ACCESS_TOKEN_MAX_AGE_MS,
   REFRESH_TOKEN_MAX_AGE_MS,
+  setAccessCookie,
   setAuthCookies,
   issueCsrfCookie,
   clearAuthCookies

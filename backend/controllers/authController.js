@@ -3,11 +3,14 @@ const Account = require('../models/Account');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const { isObjectIdOrHexString } = require('mongoose');
 const { JWT_SECRET } = require('../config/authSecurity');
 const {
+  ACCESS_COOKIE_NAME,
   ACCESS_TOKEN_EXPIRE,
   ACCESS_TOKEN_MAX_AGE_MS,
   REFRESH_COOKIE_NAME,
+  setAccessCookie,
   setAuthCookies,
   issueCsrfCookie,
   clearAuthCookies
@@ -18,6 +21,7 @@ const { createCanonicalAccount } = require('../services/accountMembershipService
 const {
   consumeAuthRateLimit,
   clearAuthRateLimit,
+  releaseAuthRateLimit,
   getRequestIp
 } = require('../services/authRateLimitService');
 const { sendPasswordResetEmail } = require('../services/passwordResetEmailService');
@@ -26,37 +30,46 @@ const {
   createAuthSession,
   rotateAuthSession,
   getAuthSession,
+  wasRefreshTokenRotated,
+  updateAuthSessionAccount,
   replaceAuthSession,
   revokeAuthSession,
+  revokeLogoutSessions,
   revokeAllUserSessions
 } = require('../services/authSessionService');
 const {
   generateTwoFactorSecret,
-  verifyTotpToken,
+  getTotpStep,
   buildQrCodeDataUrl,
   normalizeTotpToken
 } = require('../utils/twoFactor');
+const { consumeTwoFactorToken } = require('../services/twoFactorService');
 
 const OWNER_SETUP_EXPIRE = process.env.OWNER_SETUP_TOKEN_EXPIRE || '1h';
 const TWO_FACTOR_CHALLENGE_EXPIRE = process.env.TWO_FACTOR_CHALLENGE_EXPIRE || '10m';
 const PASSWORD_RESET_EXPIRE_MINUTES = Number(process.env.PASSWORD_RESET_EXPIRE_MINUTES || 10);
 
+const parsePositiveInteger = (value, fallback) => {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
 const AUTH_RATE_LIMITS = {
   login: {
-    limit: Number(process.env.LOGIN_RATE_LIMIT_MAX || 10),
-    windowMs: Number(process.env.LOGIN_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000)
+    limit: parsePositiveInteger(process.env.LOGIN_RATE_LIMIT_MAX, 10),
+    windowMs: parsePositiveInteger(process.env.LOGIN_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000)
   },
   twoFactor: {
-    limit: Number(process.env.MAX_2FA_ATTEMPTS || 5),
-    windowMs: Number(process.env.TWO_FACTOR_LOCK_WINDOW_MS || 5 * 60 * 1000)
+    limit: parsePositiveInteger(process.env.MAX_2FA_ATTEMPTS, 5),
+    windowMs: parsePositiveInteger(process.env.TWO_FACTOR_LOCK_WINDOW_MS, 5 * 60 * 1000)
   },
   forgotPassword: {
-    limit: Number(process.env.FORGOT_PASSWORD_RATE_LIMIT_MAX || 5),
-    windowMs: Number(process.env.FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS || 60 * 60 * 1000)
+    limit: parsePositiveInteger(process.env.FORGOT_PASSWORD_RATE_LIMIT_MAX, 5),
+    windowMs: parsePositiveInteger(process.env.FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS, 60 * 60 * 1000)
   },
   resetPassword: {
-    limit: Number(process.env.RESET_PASSWORD_RATE_LIMIT_MAX || 10),
-    windowMs: Number(process.env.RESET_PASSWORD_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000)
+    limit: parsePositiveInteger(process.env.RESET_PASSWORD_RATE_LIMIT_MAX, 10),
+    windowMs: parsePositiveInteger(process.env.RESET_PASSWORD_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000)
   }
 };
 
@@ -82,7 +95,7 @@ const toSafeUser = (user) => {
   };
 };
 
-const generateAccessToken = (id, accountId, tokenVersion, extraPayload = {}, expiresIn = ACCESS_TOKEN_EXPIRE) => {
+const signAuthToken = (id, accountId, tokenVersion, extraPayload, expiresIn) => {
   return jwt.sign(
     { id, accountId, tokenVersion: Number(tokenVersion || 0), ...extraPayload },
     JWT_SECRET,
@@ -90,18 +103,19 @@ const generateAccessToken = (id, accountId, tokenVersion, extraPayload = {}, exp
   );
 };
 
-const generateOwnerSetupToken = (id, accountId, tokenVersion) => {
-  return generateAccessToken(
-    id,
+const buildAccessCookie = ({ user, accountId, sessionId, setupOnly, twoFactorVerified }) => ({
+  accessToken: signAuthToken(
+    user._id,
     accountId,
-    tokenVersion,
-    { setupOnly: true },
-    OWNER_SETUP_EXPIRE
-  );
-};
+    user.tokenVersion,
+    { sessionId, setupOnly, twoFactorVerified },
+    setupOnly ? OWNER_SETUP_EXPIRE : ACCESS_TOKEN_EXPIRE
+  ),
+  accessMaxAgeMs: setupOnly ? 60 * 60 * 1000 : ACCESS_TOKEN_MAX_AGE_MS
+});
 
 const generateTwoFactorChallengeToken = (id, accountId, tokenVersion) => {
-  return generateAccessToken(
+  return signAuthToken(
     id,
     accountId,
     tokenVersion,
@@ -115,23 +129,22 @@ const getEmailHash = (email) => crypto
   .update(normalizeEmail(email))
   .digest('hex');
 
-const enforceAuthRateLimit = async ({ req, res, scope, identifiers, config }) => {
-  const result = await consumeAuthRateLimit({
-    scope,
-    identifiers: [`ip:${getRequestIp(req)}`, ...identifiers],
-    limit: config.limit,
-    windowMs: config.windowMs
-  });
+const ipRateLimitIdentifier = (req) => `ip:${getRequestIp(req)}`;
 
-  if (!result.blocked) return false;
+const reserveAuthAttempt = async ({ res, scope, identifiers, config }) => {
+  const result = await consumeAuthRateLimit({ scope, identifiers, ...config });
+  if (!result.blocked) return result.reservations;
 
   res.set('Retry-After', String(result.retryAfterSeconds));
   res.status(429).json({
     success: false,
     message: `Too many attempts. Try again in ${result.retryAfterSeconds} seconds.`
   });
-  return true;
+  return null;
 };
+
+const enforceAuthRateLimit = async ({ req, res, scope, identifiers, config }) =>
+  !(await reserveAuthAttempt({ res, scope, identifiers: [ipRateLimitIdentifier(req), ...identifiers], config }));
 
 const formatAccountAccess = (account) => ({
   id: account._id || account.id,
@@ -140,8 +153,15 @@ const formatAccountAccess = (account) => ({
   membershipMode: account.membershipMode || 'legacy'
 });
 
-const buildAuthResponse = ({ user, currentAccount, accounts, extra = {} }) => ({
+// This tag is only for matching browser notifications to a session.
+const getSessionTag = (sessionId) => crypto
+  .createHmac('sha256', JWT_SECRET)
+  .update(`auth-session:${sessionId}`)
+  .digest('base64url');
+
+const buildAuthResponse = ({ user, currentAccount, accounts, sessionId, extra = {} }) => ({
   success: true,
+  ...(sessionId ? { sessionTag: getSessionTag(sessionId) } : {}),
   user: toSafeUser(user),
   currentAccount: currentAccount ? formatAccountAccess(currentAccount) : null,
   accounts: (accounts || []).map(formatAccountAccess),
@@ -151,32 +171,17 @@ const buildAuthResponse = ({ user, currentAccount, accounts, extra = {} }) => ({
 const establishAuthSession = async ({ req, res, user, currentAccount, setupOnly = false, twoFactorVerified = false }) => {
   const accountId = currentAccount?._id || currentAccount?.id || null;
   const currentRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
-  const refreshToken = currentRefreshToken
-    ? await replaceAuthSession({
-        currentRefreshToken,
-        userId: user._id,
-        accountId,
-        tokenVersion: user.tokenVersion,
-        twoFactorVerified,
-        req
-      })
-    : await createAuthSession({
-        userId: user._id,
-        accountId,
-        tokenVersion: user.tokenVersion,
-        twoFactorVerified,
-        req
-      });
-  const accessToken = setupOnly
-    ? generateOwnerSetupToken(user._id, accountId, user.tokenVersion)
-    : generateAccessToken(user._id, accountId, user.tokenVersion, { twoFactorVerified });
+  const sessionOptions = { userId: user._id, accountId, tokenVersion: user.tokenVersion, twoFactorVerified, req };
+  const { session, refreshToken } = currentRefreshToken
+    ? await replaceAuthSession({ ...sessionOptions, currentRefreshToken })
+    : await createAuthSession(sessionOptions);
 
   setAuthCookies(res, {
-    accessToken,
-    refreshToken,
-    accessMaxAgeMs: setupOnly ? 60 * 60 * 1000 : ACCESS_TOKEN_MAX_AGE_MS
+    ...buildAccessCookie({ user, accountId, sessionId: session._id, setupOnly, twoFactorVerified }),
+    refreshToken
   });
   issueCsrfCookie(req, res);
+  return session._id;
 };
 
 const findAccount = (accounts, accountId) => accounts.find((account) => sameId(account._id, accountId));
@@ -204,20 +209,27 @@ exports.getCsrfToken = (req, res) => {
   res.status(200).json({ success: true, csrfToken });
 };
 
+const sendRefreshConflict = (res) => res.status(409).json({
+  success: false,
+  code: 'SESSION_REFRESH_CONFLICT',
+  message: 'Session changed during refresh. Check the current session before retrying.'
+});
+
 // @desc    Rotate refresh session and issue a short-lived access cookie
 // @route   POST /api/auth/refresh
 // @access  Refresh cookie
 exports.refreshSession = async (req, res) => {
   const currentRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  // A failed refresh may be using cookies copied before another tab signed in or rotated them.
+  // Only a successful rotation may set auth cookies here.
   if (!currentRefreshToken) {
-    clearAuthCookies(res);
     return res.status(401).json({ success: false, message: 'Session is not available.' });
   }
 
   try {
     const existingSession = await getAuthSession(currentRefreshToken);
     if (!existingSession) {
-      clearAuthCookies(res);
+      if (await wasRefreshTokenRotated(currentRefreshToken)) return sendRefreshConflict(res);
       return res.status(401).json({ success: false, message: 'Session has expired.' });
     }
 
@@ -225,7 +237,6 @@ exports.refreshSession = async (req, res) => {
     if (!user || user.isActive === false
       || Number(user.tokenVersion || 0) !== Number(existingSession.tokenVersion || 0)) {
       await revokeAuthSession(currentRefreshToken);
-      clearAuthCookies(res);
       return res.status(401).json({ success: false, message: 'Session has expired.' });
     }
 
@@ -235,34 +246,29 @@ exports.refreshSession = async (req, res) => {
       || (needsAccountTwoFactor(currentAccount, currentAccount?.effectiveRole)
         && (!user.twoFactorEnabled || !existingSession.twoFactorVerified))) {
       await revokeAuthSession(currentRefreshToken);
-      clearAuthCookies(res);
       return res.status(401).json({ success: false, message: 'Account access is no longer available.' });
     }
 
     const setupOnly = isSystemAdmin(user) && !user.twoFactorEnabled;
     const accountId = currentAccount?._id || null;
-    const accessToken = setupOnly
-      ? generateOwnerSetupToken(user._id, accountId, user.tokenVersion)
-      : generateAccessToken(user._id, accountId, user.tokenVersion, {
-          twoFactorVerified: existingSession.twoFactorVerified === true
-        });
+    const accessCookie = buildAccessCookie({
+      user, accountId, sessionId: existingSession._id, setupOnly,
+      twoFactorVerified: existingSession.twoFactorVerified === true
+    });
     // Validate all DB-backed requirements before consuming the refresh token.
     // A temporary read failure must leave the original session usable.
-    const rotated = await rotateAuthSession({ refreshToken: currentRefreshToken, req });
+    const rotated = await rotateAuthSession({ refreshToken: currentRefreshToken, accountId, req });
     if (!rotated) {
-      return res.status(409).json({ success: false, code: 'SESSION_REFRESH_CONFLICT', message: 'Session was refreshed by another request. Please retry.' });
+      return sendRefreshConflict(res);
     }
-    setAuthCookies(res, {
-      accessToken,
-      refreshToken: rotated.refreshToken,
-      accessMaxAgeMs: setupOnly ? 60 * 60 * 1000 : ACCESS_TOKEN_MAX_AGE_MS
-    });
+    setAuthCookies(res, { ...accessCookie, refreshToken: rotated.refreshToken });
     issueCsrfCookie(req, res);
 
     return res.status(200).json(buildAuthResponse({
       user,
       currentAccount,
       accounts: accessibleAccounts,
+      sessionId: existingSession._id,
       extra: { twoFactorSetupRequired: setupOnly }
     }));
   } catch (error) {
@@ -271,16 +277,35 @@ exports.refreshSession = async (req, res) => {
   }
 };
 
-// @desc    Revoke current refresh session and clear authentication cookies
+const getLogoutSessionIdentity = (req) => {
+  const token = req.cookies?.[ACCESS_COOKIE_NAME] || req.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return {};
+
+  try {
+    // An expired access token can identify a session for revocation only.
+    const decoded = jwt.verify(token, JWT_SECRET, { ignoreExpiration: true });
+    return decoded.purpose ? {} : { sessionId: decoded.sessionId, userId: decoded.id };
+  } catch (error) {
+    return {};
+  }
+};
+
+// @desc    Revoke the current session and clear authentication cookies
 // @route   POST /api/auth/logout
-// @access  Refresh cookie
 exports.logout = async (req, res) => {
   try {
-    await revokeAuthSession(req.cookies?.[REFRESH_COOKIE_NAME]);
-  } finally {
+    const sessionIds = await revokeLogoutSessions({
+      ...getLogoutSessionIdentity(req),
+      refreshToken: req.cookies?.[REFRESH_COOKIE_NAME]
+    });
     clearAuthCookies(res);
+    return res.status(200).json({
+      success: true, message: 'Logged out successfully.', sessionTags: sessionIds.map(getSessionTag)
+    });
+  } catch (error) {
+    console.error('[Auth] Session revocation unavailable:', error.name);
+    return res.status(503).json({ success: false, message: 'Unable to sign out right now. Please try again.' });
   }
-  res.status(200).json({ success: true, message: 'Logged out successfully.' });
 };
 
 // @desc    Register user
@@ -350,7 +375,7 @@ exports.register = async (req, res) => {
     user.accounts.push(account._id);
     await user.save();
 
-    await establishAuthSession({
+    const sessionId = await establishAuthSession({
       req,
       res,
       user,
@@ -361,6 +386,7 @@ exports.register = async (req, res) => {
       user,
       currentAccount: account,
       accounts: [account],
+      sessionId,
       extra: { twoFactorSetupRequired: true }
     }));
   } catch (error) {
@@ -398,24 +424,23 @@ exports.register = async (req, res) => {
 // @access  Public
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
     const normalizedEmail = normalizeEmail(email);
+    const hasCredentials = Boolean(normalizedEmail && typeof password === 'string' && password.length);
+    const identifiers = [ipRateLimitIdentifier(req)];
+    if (hasCredentials) identifiers.push(`email:${normalizedEmail}`);
 
-    if (!email || !password) {
+    const reservations = await reserveAuthAttempt({
+      res, scope: 'login', identifiers, config: AUTH_RATE_LIMITS.login
+    });
+    if (!reservations) return;
+
+    if (!hasCredentials) {
       return res.status(400).json({
         success: false,
         message: 'Please provide email and password'
       });
     }
-
-    const loginIdentifiers = [`email:${normalizedEmail}`];
-    if (await enforceAuthRateLimit({
-      req,
-      res,
-      scope: 'login',
-      identifiers: loginIdentifiers,
-      config: AUTH_RATE_LIMITS.login
-    })) return;
 
     const user = await User.findOne({ email: normalizedEmail })
       .select('+password +twoFactorSecret +twoFactorTempSecret');
@@ -444,10 +469,7 @@ exports.login = async (req, res) => {
 
     const accessibleAccounts = await listAccessibleAccounts(user);
     const currentAccount = accessibleAccounts[0] || null;
-    await clearAuthRateLimit({
-      scope: 'login',
-      identifiers: [`ip:${getRequestIp(req)}`, ...loginIdentifiers]
-    });
+    await releaseAuthRateLimit(reservations);
 
     if (user.twoFactorEnabled) {
       const challengeToken = generateTwoFactorChallengeToken(user._id, currentAccount?._id || null, user.tokenVersion);
@@ -460,20 +482,22 @@ exports.login = async (req, res) => {
     }
 
     if (isSystemAdmin(user)) {
-      await establishAuthSession({ req, res, user, currentAccount, setupOnly: true });
+      const sessionId = await establishAuthSession({ req, res, user, currentAccount, setupOnly: true });
       return res.status(200).json(buildAuthResponse({
         user,
         currentAccount,
         accounts: accessibleAccounts,
+        sessionId,
         extra: { twoFactorSetupRequired: true }
       }));
     }
 
-    await establishAuthSession({ req, res, user, currentAccount });
+    const sessionId = await establishAuthSession({ req, res, user, currentAccount });
     res.status(200).json(buildAuthResponse({
       user,
       currentAccount,
-      accounts: accessibleAccounts
+      accounts: accessibleAccounts,
+      sessionId
     }));
   } catch (error) {
     res.status(500).json({
@@ -488,31 +512,30 @@ exports.login = async (req, res) => {
 // @access  Public
 exports.verifyTwoFactorLogin = async (req, res) => {
   try {
-    const { challengeToken, token } = req.body;
+    const rateLimit = { res, scope: 'two-factor-login', config: AUTH_RATE_LIMITS.twoFactor };
+    const ipReservations = await reserveAuthAttempt({ ...rateLimit, identifiers: [ipRateLimitIdentifier(req)] });
+    if (!ipReservations) return;
+
+    const { challengeToken, token } = req.body || {};
     const normalizedToken = normalizeTotpToken(token);
-    if (!challengeToken || !normalizedToken) {
+    if (typeof challengeToken !== 'string' || !challengeToken || !normalizedToken) {
       return res.status(400).json({
         success: false,
         message: 'Challenge token and valid 6-digit code are required'
       });
     }
 
-    const challengeIdentifier = `challenge:${crypto.createHash('sha256').update(challengeToken).digest('hex')}`;
-    if (await enforceAuthRateLimit({
-      req,
-      res,
-      scope: 'two-factor-login',
-      identifiers: [challengeIdentifier],
-      config: AUTH_RATE_LIMITS.twoFactor
-    })) return;
-
     const decoded = jwt.verify(challengeToken, JWT_SECRET);
-    if (decoded.purpose !== '2fa_challenge') {
+    if (decoded.purpose !== '2fa_challenge' || !isObjectIdOrHexString(decoded.id)) {
       return res.status(401).json({
         success: false,
         message: 'Invalid two-factor challenge'
       });
     }
+
+    // New challenges share the same budget once the signed user identity is verified.
+    const userReservations = await reserveAuthAttempt({ ...rateLimit, identifiers: [`user:${decoded.id}`] });
+    if (!userReservations) return;
 
     const user = await User.findById(decoded.id).select('+twoFactorSecret');
     if (!user || !user.isActive) {
@@ -536,24 +559,17 @@ exports.verifyTwoFactorLogin = async (req, res) => {
       });
     }
 
-    const valid = verifyTotpToken({
-      secret: user.twoFactorSecret,
-      token: normalizedToken
+    const result = await consumeTwoFactorToken({
+      user, token: normalizedToken, allowClockSkew: true
     });
-
-    if (!valid) {
+    if (result !== 'verified') {
       return res.status(401).json({
         success: false,
-        message: 'Invalid two-factor code.'
+        message: result === 'used'
+          ? 'This code is no longer usable. Wait for a new authenticator code and try again.'
+          : 'The authenticator code is incorrect or expired.'
       });
     }
-
-    await clearAuthRateLimit({
-      scope: 'two-factor-login',
-      identifiers: [`ip:${getRequestIp(req)}`, challengeIdentifier]
-    });
-    user.twoFactorLastVerifiedAt = new Date();
-    await user.save();
 
     const accessibleAccounts = await listAccessibleAccounts(user);
     const currentAccount = findAccount(accessibleAccounts, decoded.accountId);
@@ -561,17 +577,20 @@ exports.verifyTwoFactorLogin = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Account access is no longer available.' });
     }
 
-    await establishAuthSession({ req, res, user, currentAccount, twoFactorVerified: true });
+    await releaseAuthRateLimit([...ipReservations, ...userReservations]);
+    const sessionId = await establishAuthSession({ req, res, user, currentAccount, twoFactorVerified: true });
     res.status(200).json(buildAuthResponse({
       user,
       currentAccount,
-      accounts: accessibleAccounts
+      accounts: accessibleAccounts,
+      sessionId
     }));
   } catch (error) {
-    res.status(401).json({
-      success: false,
-      message: 'Invalid or expired two-factor challenge'
-    });
+    if (['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired two-factor challenge' });
+    }
+    console.error('[Auth] Two-factor login unavailable:', error.name);
+    return res.status(503).json({ success: false, message: 'Two-factor login is temporarily unavailable. Please retry.' });
   }
 };
 
@@ -590,7 +609,9 @@ exports.getMe = async (req, res) => {
 
     const accessibleAccounts = await listAccessibleAccounts(user);
     const currentAccount = findAccount(accessibleAccounts, req.user.accountId);
-    res.status(200).json(buildAuthResponse({ user, currentAccount, accounts: accessibleAccounts }));
+    res.status(200).json(buildAuthResponse({
+      user, currentAccount, accounts: accessibleAccounts, sessionId: req.auth.sessionId
+    }));
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -681,12 +702,8 @@ exports.verifyTwoFactorSetup = async (req, res) => {
       config: AUTH_RATE_LIMITS.twoFactor
     })) return;
 
-    const valid = verifyTotpToken({
-      secret: user.twoFactorTempSecret,
-      token: normalizedToken
-    });
-
-    if (!valid) {
+    const step = getTotpStep({ secret: user.twoFactorTempSecret, token: normalizedToken, allowClockSkew: true });
+    if (step === null) {
       return res.status(400).json({
         success: false,
         message: 'Invalid two-factor code.'
@@ -703,7 +720,7 @@ exports.verifyTwoFactorSetup = async (req, res) => {
     }, {
       $set: {
         twoFactorSecret: user.twoFactorTempSecret, twoFactorEnabled: true,
-        twoFactorConfirmedAt: new Date(), twoFactorLastVerifiedAt: new Date()
+        twoFactorConfirmedAt: new Date(), twoFactorLastVerifiedAt: new Date(), twoFactorLastUsedStep: step
       },
       $unset: { twoFactorTempSecret: 1 },
       $inc: { tokenVersion: 1 }
@@ -715,12 +732,13 @@ exports.verifyTwoFactorSetup = async (req, res) => {
     const accessibleAccounts = await listAccessibleAccounts(enabledUser);
     const currentAccount = findAccount(accessibleAccounts, req.user.accountId);
     await revokeAllUserSessions(enabledUser._id);
-    await establishAuthSession({ req, res, user: enabledUser, currentAccount, twoFactorVerified: true });
+    const sessionId = await establishAuthSession({ req, res, user: enabledUser, currentAccount, twoFactorVerified: true });
 
     res.status(200).json(buildAuthResponse({
       user: enabledUser,
       currentAccount,
       accounts: accessibleAccounts,
+      sessionId,
       extra: { message: 'Two-factor authentication enabled successfully.' }
     }));
   } catch (error) {
@@ -762,16 +780,27 @@ exports.selectAccount = async (req, res) => {
       });
     }
 
-    await establishAuthSession({
-      req, res, user, currentAccount: account,
+    const sessionId = req.auth.sessionId;
+    const updated = await updateAuthSessionAccount({
+      sessionId, userId: user._id, tokenVersion: Number(user.tokenVersion || 0), accountId: account._id
+    });
+    if (!updated) {
+      return res.status(401).json({ success: false, message: 'Session has expired. Sign in again.' });
+    }
+
+    const { accessToken, accessMaxAgeMs } = buildAccessCookie({
+      user, accountId: account._id, sessionId,
       setupOnly: isSystemAdmin(user) && !user.twoFactorEnabled,
       twoFactorVerified: req.auth.twoFactorVerified
     });
+    setAccessCookie(res, accessToken, accessMaxAgeMs);
+    issueCsrfCookie(req, res);
 
     res.status(200).json(buildAuthResponse({
       user,
       currentAccount: account,
-      accounts: accessibleAccounts
+      accounts: accessibleAccounts,
+      sessionId
     }));
   } catch (error) {
     res.status(500).json({

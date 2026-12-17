@@ -3,9 +3,10 @@ const User = require('../models/User');
 const {
   getAccountAccess, isSystemAdmin, needsAccountTwoFactor, systemSessionAuthorized
 } = require('../services/accountAuthorizationService');
-const { verifyTotpToken, normalizeTotpToken } = require('../utils/twoFactor');
+const { verifyActorTwoFactor } = require('../services/twoFactorService');
 const { JWT_SECRET } = require('../config/authSecurity');
 const { ACCESS_COOKIE_NAME } = require('../config/authCookies');
+const { getAccessSession } = require('../services/authSessionService');
 
 const normalizeRole = (role) => {
   if (role === 'owner' || role === 'admin') return 'owner';
@@ -50,6 +51,12 @@ exports.protect = async (req, res, next) => {
     if (decoded.purpose) {
       return res.status(401).json({ success: false, message: 'Complete sign-in to access this route.' });
     }
+    const tokenVersion = Number(decoded.tokenVersion || 0);
+    const session = await getAccessSession({ sessionId: decoded.sessionId, userId: decoded.id, tokenVersion });
+    if (!session) {
+      return res.status(401).json({ success: false, message: 'Session expired. Please log in again.' });
+    }
+
     req.user = await User.findById(decoded.id);
 
     if (!req.user) {
@@ -72,10 +79,10 @@ exports.protect = async (req, res, next) => {
       setupOnly: Boolean(decoded.setupOnly),
       purpose: decoded.purpose || null,
       source,
-      twoFactorVerified: decoded.twoFactorVerified === true
+      sessionId: session._id,
+      twoFactorVerified: decoded.twoFactorVerified === true && session.twoFactorVerified === true
     };
 
-    const tokenVersion = Number(decoded.tokenVersion || 0);
     const userTokenVersion = Number(req.user.tokenVersion || 0);
     if (tokenVersion !== userTokenVersion) {
       return res.status(401).json({
@@ -165,43 +172,15 @@ exports.requireFreshOwnerTwoFactor = async (req, res, next) => {
     });
   }
 
-  const normalizedToken = normalizeTotpToken(req.body?.twoFactorToken || req.headers['x-2fa-token']);
-  if (!normalizedToken) {
-    return res.status(403).json({
-      success: false,
-      code: 'OWNER_2FA_REQUIRED',
-      message: 'Two-factor verification is required for this action.'
-    });
+  try {
+    await verifyActorTwoFactor({ actor: req.user, token: req.body?.twoFactorToken ?? req.get('x-2fa-token') });
+    return next();
+  } catch (error) {
+    if (error.statusCode === 401 || error.statusCode === 403) {
+      return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message });
+    }
+    return res.status(503).json({ success: false, message: 'Two-factor verification is temporarily unavailable.' });
   }
-
-  const owner = await User.findById(req.user.id).select('+twoFactorSecret twoFactorEnabled');
-  if (!owner || owner.twoFactorEnabled !== true || !owner.twoFactorSecret) {
-    return res.status(403).json({
-      success: false,
-      code: 'OWNER_2FA_SETUP_REQUIRED',
-      message: 'Owner must complete 2FA setup before accessing this route.'
-    });
-  }
-
-  const valid = verifyTotpToken({
-    secret: owner.twoFactorSecret,
-    token: normalizedToken
-  });
-
-  if (!valid) {
-    return res.status(403).json({
-      success: false,
-      code: 'OWNER_2FA_INVALID',
-      message: 'Invalid two-factor code.'
-    });
-  }
-
-  await User.updateOne(
-    { _id: owner._id },
-    { $set: { twoFactorLastVerifiedAt: new Date() } }
-  );
-
-  next();
 };
 
 exports.allowOwnerOrSelf = (idParam = 'id') => {

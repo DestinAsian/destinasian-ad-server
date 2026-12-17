@@ -555,6 +555,7 @@ function Inventory({
 
     try {
       await inventoryAPI.create({
+        expectedAccountId: createPageAccount.current,
         name: form.name,
         key: form.key,
         description: form.description,
@@ -745,6 +746,7 @@ function Inventory({
       })) return;
       setError(null);
       await inventoryAPI.create({
+        expectedAccountId: currentAccount?.id,
         name,
         key,
         description: inventory.description || "",

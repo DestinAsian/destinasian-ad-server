@@ -8,6 +8,12 @@ const authSessionSchema = new mongoose.Schema(
       unique: true,
       select: false
     },
+    previousTokenHash: {
+      type: String,
+      select: false,
+      index: true,
+      sparse: true
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
