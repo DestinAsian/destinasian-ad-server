@@ -43,6 +43,7 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
   const [sortLabel, setSortLabel] = useState(sortOptions[0].label);
   const [now, setNow] = useState(Date.now);
   const [channelOpen, setChannelOpen] = useState(false);
+  const [draftChannelId, setDraftChannelId] = useState("");
   const [channelOptions, setChannelOptions] = useState(null);
   const [channelAttempt, setChannelAttempt] = useState(0);
   const channelTriggerRef = useRef(null);
@@ -56,6 +57,15 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
     setChannelOpen(false);
     channelTriggerRef.current?.focus({ preventScroll: true });
   }, []);
+
+  const toggleChannelPanel = () => {
+    if (channelOpen) {
+      closeChannelPanel();
+    } else {
+      setDraftChannelId(channelId);
+      setChannelOpen(true);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,6 +151,8 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
   }
 
   const channel = channelOptions?.channels?.find(({ _id }) => String(_id) === channelId);
+  const canSaveChannel = draftChannelId !== channelId
+    && channelOptions?.channels?.some(({ _id }) => String(_id) === draftChannelId);
   const unavailableChannel = hasChannelFilter && Boolean(channelOptions?.channels) && !channel;
   const deliveryLabel = showLive ? "current" : "ended";
   const emptyMessage = unavailableChannel
@@ -202,10 +214,9 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
   return (
     <>
       {hasChannelFilter && (
-        <div className="banner-library-channel" role="group" aria-label="Channel filter">
-          <p>Channel: <strong>{channel?.name || (unavailableChannel ? "Unavailable" : "Selected channel")}</strong></p>
-          <button type="button" onClick={onClearChannel}>Clear filter</button>
-        </div>
+        <p className="banner-library-channel">
+          Channel: <strong>{channel?.name || (unavailableChannel ? "Unavailable" : "Selected channel")}</strong>
+        </p>
       )}
       {visibleAdUnits.length ? (
         <ul className="banner-library-grid" id="banner-library-results">
@@ -268,12 +279,25 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
               aria-expanded={channelOpen}
               aria-controls="banner-library-channel-panel"
               data-filtered={hasChannelFilter}
-              onClick={() => setChannelOpen((current) => !current)}
+              onClick={toggleChannelPanel}
             >
               Channel
             </button>
             {sortOptions.slice(2).map(renderSortButton)}
           </div>
+          {hasChannelFilter && (
+            <button
+              type="button"
+              className="banner-library-clear-channel"
+              aria-controls="banner-library-results"
+              onClick={() => {
+                closeChannelPanel();
+                onClearChannel();
+              }}
+            >
+              Clear Filter
+            </button>
+          )}
         </div>
         <div
           ref={channelPanelRef}
@@ -314,13 +338,23 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
                   <ChannelDirectoryList
                     channels={channelOptions.channels}
                     counts={countBannersByChannel(result.adUnits)}
-                    selectedId={channelId}
-                    onOpenChannel={(id) => {
-                      closeChannelPanel();
-                      onFilterByChannel(id);
-                    }}
+                    selectedId={draftChannelId}
+                    onSelectChannel={setDraftChannelId}
                   />
                 )}
+              </div>
+              <div className="banner-library-channel-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!canSaveChannel}
+                  onClick={() => {
+                    closeChannelPanel();
+                    onFilterByChannel(draftChannelId);
+                  }}
+                >
+                  Save
+                </button>
               </div>
             </>
           )}

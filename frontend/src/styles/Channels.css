@@ -72,16 +72,16 @@
   margin-inline: auto;
 }
 
-.channel-directory h1 {
-  margin: 0 0 14px;
-  color: var(--ink-strong);
-  font: 600 clamp(1.5rem, 3vw, 2rem)/1.15 var(--font-heading);
-}
-
 .channel-directory-list {
+  column-count: 2;
+  column-gap: clamp(16px, 4vw, 56px);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.channel-directory-list > li {
+  break-inside: avoid;
 }
 
 .channel-directory-link {
@@ -89,17 +89,22 @@
   grid-template-columns: 5ch minmax(0, 1fr);
   gap: 10px;
   align-items: center;
+  inline-size: 100%;
   min-height: 44px;
   scroll-margin-block-end: var(--channel-directory-footer-height);
   padding: 6px;
+  border: 0;
+  background: transparent;
   color: var(--ink-strong);
   font-size: var(--text-ui);
   line-height: var(--line-height-ui);
+  text-align: start;
   text-decoration: none;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.channel-directory-link:is(:hover, :focus-visible, [aria-current="true"]) > :last-child {
+.channel-directory-link:is(:hover, :focus-visible, [aria-pressed="true"]) > :last-child {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -260,6 +265,10 @@
 
   .channels-picker-options {
     grid-template-columns: 1fr;
+  }
+
+  .channel-directory-list {
+    column-count: 1;
   }
 
   .channels-picker-option {

@@ -59,9 +59,8 @@ export default function Channels({ onOpenChannel, onOpenManagement }) {
 
   return (
     <>
-      <main className="channel-directory" aria-labelledby="channel-directory-title">
+      <main className="channel-directory" aria-label="Channels">
         <div className="channel-directory-content">
-          <h1 id="channel-directory-title">Channels</h1>
           {currentAccount?.id ? (
             <ChannelList key={currentAccount.id} onOpenChannel={onOpenChannel} />
           ) : <p className="channels-picker-empty">No account is available.</p>}
