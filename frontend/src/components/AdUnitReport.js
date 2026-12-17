@@ -12,9 +12,8 @@ ChartJS.register(
   Legend,
 );
 
-const formatNumber = (value) => {
-  return new Intl.NumberFormat("en-US").format(Number(value) || 0);
-};
+const numberFormat = new Intl.NumberFormat("en-US");
+export const formatNumber = (value) => numberFormat.format(Number(value) || 0);
 
 const buildDailyChartData = (daily = []) => ({
   labels: daily.map((entry) =>

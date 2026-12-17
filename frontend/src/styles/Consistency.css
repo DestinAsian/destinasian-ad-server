@@ -235,7 +235,9 @@
 
 .modal-overlay:has(> .editor-panel-modal :is(.form-actions, .channels-picker-footer)) {
   --editor-footer-background-height: calc(var(--editor-panel-footer-height) + 1px);
-  background: linear-gradient(to top, #000 var(--editor-footer-background-height), rgb(0 0 0 / 18%) var(--editor-footer-background-height));
+  background: linear-gradient(#000, #000) center bottom /
+    min(100%, var(--footer-background-max-width)) var(--editor-footer-background-height) no-repeat,
+    rgb(0 0 0 / 18%);
 }
 
 .modal-content.editor-panel-modal {

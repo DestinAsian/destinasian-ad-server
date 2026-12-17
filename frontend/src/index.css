@@ -31,6 +31,8 @@
   --success-text: #2d513c;
   --action-green: #3A664C;
   --footer-action-green: #007747;
+  --footer-background-max-width: 1000px;
+  --footer-background: linear-gradient(#000, #000) center / min(100%, var(--footer-background-max-width)) 100% no-repeat;
   --button-primary-hover-bg: var(--action-green);
   --button-danger-bg: #b42318;
   --button-danger-hover-bg: #941d14;
@@ -103,7 +105,7 @@ textarea {
   inset-inline: 0;
   inset-block-end: 0;
   block-size: var(--app-empty-footer-height);
-  background: #000;
+  background: var(--footer-background);
 }
 
 .app-shell:not(:has([data-app-fixed-footer]:not(.app-empty-footer))) {

@@ -84,6 +84,7 @@ function App() {
   const [resetToken, setResetToken] = useState(() => getResetTokenFromLocation());
   const [headerSearch, setHeaderSearch] = useState("");
   const [selectedBanner, setSelectedBanner] = useState(null);
+  const [reportingBannerUpdate, setReportingBannerUpdate] = useState(null);
   const [channelOpenRequest, setChannelOpenRequest] = useState(null);
   const [searchResume, setSearchResume] = useState(null);
   const [switchingAccount, setSwitchingAccount] = useState(false);
@@ -91,11 +92,14 @@ function App() {
   const [editStatus, setEditStatus] = useState(emptyFormStatus);
   const [channelStatus, setChannelStatus] = useState(emptyFormStatus);
   const activeForm = useRef({ status: emptyFormStatus, editing: false });
+  const reportingReturn = useRef(null);
   const pageHistory = useRef(null);
   const wasAuthenticated = useRef(isAuthenticated);
   const confirmAction = useConfirm();
   const confirmBannerLeave = useConfirmBannerLeave();
   const editing = currentPage === "bannerLibrary";
+  const reportingOrigin = editing && selectedBanner?.accountId === currentAccount?.id
+    ? selectedBanner?.reportingOrigin : null;
   const onChannelManagementPage = currentPage === "inventory" || currentPage === "inventoryCreate";
   const formStatus = onChannelManagementPage ? channelStatus :
     editing ? editStatus : currentPage === "newAd" ? newAdStatus : emptyFormStatus;
@@ -103,6 +107,21 @@ function App() {
   useLayoutEffect(() => {
     activeForm.current = { status: formStatus, editing };
   }, [formStatus, editing]);
+
+  useLayoutEffect(() => {
+    if (currentPage !== "reporting" || !reportingReturn.current) return undefined;
+    const { scrollTop, trigger, table, accountId } = reportingReturn.current;
+    reportingReturn.current = null;
+    if (accountId !== currentAccount?.id) return undefined;
+
+    // Restore after the editor modal releases its scroll lock.
+    const frame = window.requestAnimationFrame(() => {
+      const focusTarget = trigger?.isConnected ? trigger : table;
+      focusTarget?.focus({ preventScroll: true });
+      if (document.scrollingElement) document.scrollingElement.scrollTop = scrollTop;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [currentPage, currentAccount?.id]);
 
   useEffect(() => {
     if (!onChannelManagementPage || (!formStatus.dirty && !formStatus.saving)) return undefined;
@@ -273,6 +292,9 @@ function App() {
     user?.twoFactorSetupRequired;
   const navigate = (page, channelId = "") => {
     const nextPage = getAccessibleAccountPage(page, accountRole);
+    if (nextPage !== "reporting" && !(currentPage === "reporting" && nextPage === "bannerLibrary")) {
+      setReportingBannerUpdate(null);
+    }
     setHeaderSearch("");
     setSelectedBanner(null);
     setChannelOpenRequest(null);
@@ -302,8 +324,8 @@ function App() {
     if (id) document.scrollingElement?.scrollTo?.(0, 0);
   };
 
-  const selectLibraryBanner = (id, searchOrigin = null) => {
-    setSelectedBanner(id ? { id, accountId: currentAccount?.id, searchOrigin } : null);
+  const selectLibraryBanner = (id, origins = {}) => {
+    setSelectedBanner(id ? { ...origins, id, accountId: currentAccount?.id } : null);
   };
 
   const searchOrigin = (id, scrollTop, status) => ({
@@ -311,11 +333,23 @@ function App() {
     query: headerSearch, scrollTop, status,
   });
 
-  const openSearchBanner = async (id, scrollTop, status) => {
+  const openLibraryBanner = async (id, origins) => {
     if (!await canLeaveForm()) return;
     navigate("bannerLibrary", libraryChannelId);
-    selectLibraryBanner(id, searchOrigin(id, scrollTop, status));
+    selectLibraryBanner(id, origins);
   };
+
+  const openSearchBanner = (id, scrollTop, status) =>
+    openLibraryBanner(id, { searchOrigin: searchOrigin(id, scrollTop, status) });
+
+  const openReportingBanner = (id, trigger) => openLibraryBanner(id, {
+    reportingOrigin: {
+      query: headerSearch,
+      scrollTop: document.scrollingElement?.scrollTop ?? 0,
+      trigger,
+      table: trigger?.closest("table"),
+    },
+  });
 
   const openSearchChannel = async (id, scrollTop, status) => {
     if (!await canLeaveForm()) return;
@@ -334,9 +368,18 @@ function App() {
     setSearchResume(origin);
   };
 
+  const resumeReporting = (bannerUpdate) => {
+    reportingReturn.current = { ...reportingOrigin, accountId: selectedBanner.accountId };
+    if (bannerUpdate) {
+      setReportingBannerUpdate({ ...bannerUpdate, accountId: selectedBanner.accountId });
+    }
+    navigate("reporting");
+    setHeaderSearch(reportingOrigin.query);
+  };
+
   const dismissLibraryBanner = () => {
-    const origin = selectedBanner?.searchOrigin;
-    if (origin) resumeSearch(origin);
+    if (reportingOrigin) resumeReporting();
+    else if (selectedBanner?.searchOrigin) resumeSearch(selectedBanner.searchOrigin);
     else selectLibraryBanner(null);
   };
 
@@ -371,7 +414,14 @@ function App() {
           onBeforeSwitch: canLeaveForm,
         }}
       />
-      {currentPage === "reporting" && <Reporting searchQuery={headerSearch} />}
+      {(currentPage === "reporting" || reportingOrigin) && (
+        <Reporting
+          hidden={currentPage !== "reporting"}
+          searchQuery={reportingOrigin?.query ?? headerSearch}
+          bannerUpdate={reportingBannerUpdate?.accountId === currentAccount?.id ? reportingBannerUpdate : undefined}
+          onOpenBanner={openReportingBanner}
+        />
+      )}
       {currentPage === "reportIntegrations" && <ReportIntegrations key={currentAccount?.id} />}
       {currentPage === "bannerLibrary" && (
         <BannerLibrary
@@ -381,6 +431,8 @@ function App() {
           selectedBannerId={selectedBanner?.accountId === currentAccount?.id ? selectedBanner?.id : null}
           onSelectBanner={selectLibraryBanner}
           onDismissBanner={dismissLibraryBanner}
+          onSaveBanner={reportingOrigin ? (savedBanner) => resumeReporting({ savedBanner }) : undefined}
+          onDeleteBanner={reportingOrigin ? (deletedBannerId) => resumeReporting({ deletedBannerId }) : undefined}
           onEditStatusChange={setEditStatus}
         />
       )}

@@ -67,7 +67,7 @@ const getChannelDialog = () => document.querySelector('[role="dialog"]');
 const getDialogButton = (label) => [...getChannelDialog().querySelectorAll("button")]
   .find((button) => button.textContent === label);
 
-test("Save opens the channel picker, then Select sends the existing form payload once", async () => {
+test("Save in the Channels dialog submits the existing form payload once", async () => {
   const onReturn = jest.fn();
   let finishSave;
   adUnitAPI.create.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
@@ -81,10 +81,11 @@ test("Save opens the channel picker, then Select sends the existing form payload
   });
 
   expect(adUnitAPI.create).not.toHaveBeenCalled();
-  expect(getDialogButton("Select").disabled).toBe(true);
+  expect(getChannelDialog().querySelector("h2").textContent).toBe("Channels");
+  expect(getDialogButton("Save").disabled).toBe(true);
   expect(getChannelDialog().textContent).toContain("(1)Homepage");
   act(() => getChannelDialog().querySelector('input[type="checkbox"]').click());
-  act(() => getDialogButton("Select").click());
+  act(() => getDialogButton("Save").click());
 
   expect(adUnitAPI.create).toHaveBeenCalledTimes(1);
   expect(adUnitAPI.create).toHaveBeenCalledWith({
@@ -111,7 +112,7 @@ test("a failed request keeps the current values available for retry", async () =
 
   await act(async () => Simulate.submit(form));
   act(() => getChannelDialog().querySelector('input[type="checkbox"]').click());
-  await act(async () => getDialogButton("Select").click());
+  await act(async () => getDialogButton("Save").click());
 
   expect(mockToast.notifyError).toHaveBeenCalledWith("A Banner Ad with this name already exists.");
   expect(form.querySelector("#name").value).toBe("New test banner");
@@ -129,7 +130,7 @@ test("the field opens the channel picker and Cancel preserves the draft", async 
 
   await act(async () => field.click());
   act(() => getChannelDialog().querySelector('input[type="checkbox"]').click());
-  act(() => getDialogButton("Select").click());
+  act(() => getDialogButton("Save").click());
   expect(field.textContent).toContain("Homepage");
   expect(adUnitAPI.create).not.toHaveBeenCalled();
 

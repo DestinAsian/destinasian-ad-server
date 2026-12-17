@@ -4,14 +4,13 @@
 }
 
 :is(.new-ad-page, .banner-edit-modal) {
-  --new-ad-workspace-width: 720px;
   --new-ad-field-label-width: 116px;
   --banner-editor-field-width: clamp(360px, 55svh, 552px);
   flex: 1;
 }
 
 .new-ad-page .ad-unit-form {
-  width: min(100%, var(--new-ad-workspace-width));
+  width: min(100%, var(--editor-panel-width));
   margin-inline: auto;
   padding: clamp(16px, 2.5vw, 32px) clamp(16px, 4vw, 68px) calc(86px + env(safe-area-inset-bottom));
   border-inline: 1px solid var(--ink-strong);
@@ -217,7 +216,7 @@
   margin: 0;
   padding: 4px 12px calc(4px + env(safe-area-inset-bottom));
   gap: 14px;
-  background: #000;
+  background: var(--footer-background);
 }
 
 :is(.new-ad-page, .banner-edit-modal, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn {

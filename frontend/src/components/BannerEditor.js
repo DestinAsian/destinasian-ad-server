@@ -11,7 +11,7 @@ import BannerDownload from "./BannerDownload";
 import Modal from "./Modal";
 import UiIcon from "./UiIcon";
 
-export default function BannerEditor({ adUnitId, summary, now, onClose, onDismiss = onClose, onSaved, onDeleted, onEditStatusChange }) {
+export default function BannerEditor({ adUnitId, summary, now, onDismiss, onSaved, onSaveComplete, onDeleted, onEditStatusChange }) {
   const { notifyError, notifySuccess } = useToast();
   const confirmAction = useConfirm();
   const confirmBannerLeave = useConfirmBannerLeave();
@@ -87,7 +87,7 @@ export default function BannerEditor({ adUnitId, summary, now, onClose, onDismis
         onSaved(data);
         if (action === "update") {
           notifySuccess("Banner Ad updated.");
-          onClose();
+          onSaveComplete(data);
           return;
         }
 

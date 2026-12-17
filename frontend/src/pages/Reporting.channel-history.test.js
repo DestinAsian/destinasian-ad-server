@@ -7,11 +7,6 @@ jest.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ currentAccount: { id: 'account', name: 'QA Account' } }),
 }));
 jest.mock('../components/BannerPreview', () => () => null);
-jest.mock('react-chartjs-2', () => ({
-  Bar: ({ data, 'aria-label': label }) => (
-    <canvas aria-label={label} data-points={JSON.stringify(data.datasets.map((series) => series.data))} />
-  ),
-}));
 jest.mock('../services/api', () => ({
   adUnitAPI: { getAll: jest.fn() },
   inventoryAPI: { getAll: jest.fn() },
@@ -44,11 +39,11 @@ test('a channel report shows previously linked banners with history and currentl
   }));
 
   const selectChannel = async (label) => {
-    await act(async () => host.querySelector('[aria-label="Select Channel"]').click());
+    await act(async () => host.querySelector('[aria-label="Select Channels"]').click());
     await act(async () => host.querySelector(`[aria-label="${label}, 1 linked banner"]`).click());
   };
-  const listedBanners = () => [...host.querySelectorAll('.dashboard-breakdown-name')]
-    .map((name) => name.textContent);
+  const reportRows = () => [...host.querySelectorAll('.reporting-table tbody tr')]
+    .map((row) => [...row.cells].map((cell) => cell.textContent));
 
   try {
     await act(async () => root.render(<Reporting />));
@@ -57,16 +52,13 @@ test('a channel report shows previously linked banners with history and currentl
     expect(trackingAPI.getAnalytics).toHaveBeenLastCalledWith(expect.objectContaining({
       inventoryId: 'homepage', includeReportItems: true,
     }), expect.any(Object));
-    expect(listedBanners()).toEqual([linked.name, historical.name]);
-    expect(host.querySelector('#reporting-impressions-historical').textContent).toBe('Impressions 12');
-    expect(host.querySelector('#reporting-clicks-historical').textContent).toBe('Clicks 3');
-    expect(host.querySelector('#reporting-impressions-linked').textContent).toBe('Impressions 0');
-    expect(host.querySelector('[aria-label="Daily impressions and clicks"]').dataset.points).toBe('[[12],[3]]');
+    expect(reportRows()).toEqual([
+      ['—', linked.name, '0', '0'],
+      ['—', historical.name, '12', '3'],
+    ]);
 
     await selectChannel('Travel Guides');
-    expect(listedBanners()).toEqual([historical.name]);
-    expect(host.querySelector('#reporting-impressions-historical').textContent).toBe('Impressions 0');
-    expect(host.querySelector('#reporting-clicks-historical').textContent).toBe('Clicks 0');
+    expect(reportRows()).toEqual([['—', historical.name, '0', '0']]);
   } finally {
     await act(async () => root.unmount());
     host.remove();

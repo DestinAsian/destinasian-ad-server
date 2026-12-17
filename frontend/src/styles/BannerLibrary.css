@@ -685,7 +685,7 @@
 
 :is(.media-library-page, .media-library-picker) > .media-gallery-controls {
   border-top-color: #fff;
-  background: #000;
+  background: var(--footer-background);
   color: #fff;
   color-scheme: dark;
 }
@@ -719,7 +719,7 @@
   gap: var(--editor-action-gap);
   min-height: var(--editor-panel-footer-height);
   padding: 2px 12px calc(2px + env(safe-area-inset-bottom));
-  background: #000;
+  background: var(--footer-background);
 }
 
 :is(.banner-edit-modal .ad-unit-form, .inventory-channel-modal, .inventory-create-page) .form-actions > .btn {
@@ -798,7 +798,7 @@
   z-index: 10;
   inset-inline: 0;
   bottom: 0;
-  background: #000;
+  background: var(--footer-background);
 }
 
 .banner-library-channel-panel:not([hidden]) {

@@ -6,6 +6,7 @@ export default function ChannelPicker({
   selectedIds,
   onSelect,
   onCancel,
+  confirmLabel = "Select",
   inDialog = false,
   requireSelection = false,
   loading = false,
@@ -23,7 +24,7 @@ export default function ChannelPicker({
   };
 
   return (
-    <section className="channels-picker" aria-label="Ad Channels">
+    <section className="channels-picker" aria-label={inDialog ? "Channels" : "Ad Channels"}>
       {!inDialog && <h1>Ad Channels</h1>}
       {loading || error || !options.length ? (
         <p className="channels-picker-empty" role={error ? "alert" : "status"}>
@@ -54,7 +55,7 @@ export default function ChannelPicker({
             disabled={loading || Boolean(error) || (requireSelection && draftIds.size === 0)}
             onClick={() => onSelect([...draftIds])}
           >
-            Select
+            {confirmLabel}
           </button>
           <button type="button" onClick={onCancel}>Cancel</button>
         </div>

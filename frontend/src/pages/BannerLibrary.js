@@ -8,6 +8,7 @@ import UiIcon from "../components/UiIcon";
 import { useAuth } from "../contexts/AuthContext";
 import { adUnitAPI, inventoryAPI } from "../services/api";
 import { getApiErrorMessage } from "../utils/apiError";
+import { applySavedBanner } from "../utils/bannerUpdates";
 import { getBannerDeliveryStatus, isAdUnitEnded } from "../utils/deliveryEligibility";
 import { countBannersByChannel, getBannerChannelIds } from "../utils/inventorySearch";
 import { compareByLabel, sortAlphabetically } from "../utils/listOrdering";
@@ -36,7 +37,10 @@ const sortOptions = [
   { label: "Oldest", compare: (left, right) => compareDates(left, right, getCreationDate, 1) },
 ];
 
-function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedBannerId, onSelectBanner, onDismissBanner, onEditStatusChange }) {
+function BannerGallery({
+  channelId, onFilterByChannel, onClearChannel, selectedBannerId, onSelectBanner,
+  onDismissBanner, onSaveBanner, onDeleteBanner, onEditStatusChange,
+}) {
   const [result, setResult] = useState({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [showLive, setShowLive] = useState(true);
@@ -170,21 +174,9 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
     .sort((left, right) => sortOrder.compare(left.adUnit, right.adUnit));
 
   const applySavedAdUnit = (saved) => {
-    const { _id, campaign } = saved;
     setResult((current) => ({
       ...current,
-      adUnits: current.adUnits.map((adUnit) => {
-        if (adUnit._id === _id) {
-          return {
-            ...adUnit, ...saved, crmAdId: saved.crmAdId,
-            hasImageCreative: Boolean(saved.imageUrl),
-          };
-        }
-        // An updated schedule can extend the delivery record shared by older Ad Units.
-        return campaign?._id && adUnit.campaign?._id === campaign._id
-          ? { ...adUnit, campaign }
-          : adUnit;
-      }),
+      adUnits: applySavedBanner(current.adUnits, saved),
     }));
     setNow(Date.now());
     setAttempt((value) => value + 1);
@@ -281,7 +273,7 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
               data-filtered={hasChannelFilter}
               onClick={toggleChannelPanel}
             >
-              Channel
+              Channels
             </button>
             {sortOptions.slice(2).map(renderSortButton)}
           </div>
@@ -367,10 +359,10 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
           adUnitId={selectedBannerId}
           summary={result.adUnits.find((adUnit) => adUnit._id === selectedBannerId)}
           now={now}
-          onClose={() => onSelectBanner(null)}
-          onDismiss={onDismissBanner}
+          onDismiss={onDismissBanner ?? (() => onSelectBanner(null))}
           onSaved={applySavedAdUnit}
-          onDeleted={removeDeletedAdUnit}
+          onSaveComplete={onSaveBanner ?? (() => onSelectBanner(null))}
+          onDeleted={onDeleteBanner ?? removeDeletedAdUnit}
           onEditStatusChange={onEditStatusChange}
         />
       )}
@@ -378,7 +370,10 @@ function BannerGallery({ channelId, onFilterByChannel, onClearChannel, selectedB
   );
 }
 
-export default function BannerLibrary({ channelId, onFilterByChannel, onClearChannel, selectedBannerId, onSelectBanner, onDismissBanner, onEditStatusChange }) {
+export default function BannerLibrary({
+  channelId, onFilterByChannel, onClearChannel, selectedBannerId, onSelectBanner,
+  onDismissBanner, onSaveBanner, onDeleteBanner, onEditStatusChange,
+}) {
   const { currentAccount } = useAuth();
 
   return (
@@ -392,6 +387,8 @@ export default function BannerLibrary({ channelId, onFilterByChannel, onClearCha
           selectedBannerId={selectedBannerId}
           onSelectBanner={onSelectBanner}
           onDismissBanner={onDismissBanner}
+          onSaveBanner={onSaveBanner}
+          onDeleteBanner={onDeleteBanner}
           onEditStatusChange={onEditStatusChange}
         />
       ) : (

@@ -42,7 +42,7 @@
   place-items: center;
   block-size: var(--channel-directory-footer-height);
   padding-block-end: env(safe-area-inset-bottom);
-  background: #000;
+  background: var(--footer-background);
 }
 
 .channel-directory-footer > button {
@@ -160,7 +160,7 @@
   z-index: 10;
   inset-inline: 0;
   bottom: 0;
-  background: #000;
+  background: var(--footer-background);
 }
 
 .channels-picker-actions {
@@ -236,6 +236,20 @@
   padding: 0 var(--editor-panel-gutter) 16px;
 }
 
+:is(
+  .ad-unit-channel-modal .channels-picker-option,
+  .banner-library-channel-list .channel-directory-link,
+  .reporting-channel-options .reporting-channel-option
+) {
+  min-block-size: 0;
+  padding-block: var(--channel-popup-row-padding, 7px);
+  line-height: 1.35;
+}
+
+.banner-library-channel-list .channel-directory-list > li {
+  padding-block-end: 2px;
+}
+
 .ad-unit-channel-modal .channels-picker-empty {
   flex: 1;
   padding-inline: var(--editor-panel-gutter);
@@ -273,5 +287,9 @@
 
   .channels-picker-option {
     padding-block: 12px;
+  }
+
+  :is(.ad-unit-channel-modal, .banner-library-channel-list, .reporting-channel-options) {
+    --channel-popup-row-padding: 10px;
   }
 }

@@ -1,29 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { adUnitAPI, inventoryAPI, trackingAPI } from "../services/api";
+import { applySavedBanner } from "../utils/bannerUpdates";
 import { getBannerChannelIds, matchesBannerSearch } from "../utils/inventorySearch";
-
-const formatDateInput = (date) => {
-  const dateValue = new Date(date);
-  const year = dateValue.getFullYear();
-  const month = String(dateValue.getMonth() + 1).padStart(2, "0");
-  const day = String(dateValue.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-const getDefaultDateRange = () => {
-  const endDate = new Date();
-  const startDate = new Date();
-  startDate.setDate(endDate.getDate() - 29);
-
-  return {
-    startDate: formatDateInput(startDate),
-    endDate: formatDateInput(endDate),
-  };
-};
+import { getDateRangeError, getDefaultDateRange } from "../utils/reportDateRange";
 
 const emptyReport = { impressions: 0, clicks: 0, ctr: 0, daily: [], topAdUnits: [] };
 
-export default function useAdUnitReport(searchQuery) {
+export default function useAdUnitReport(searchQuery, bannerUpdate) {
   const [dates, setDates] = useState(getDefaultDateRange);
   const [banners, setBanners] = useState([]);
   const [channels, setChannels] = useState([]);
@@ -35,12 +18,7 @@ export default function useAdUnitReport(searchQuery) {
   const [optionsError, setOptionsError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const { startDate, endDate } = dates;
-  let dateError = "";
-  if (!startDate || !endDate) {
-    dateError = "Choose a start date and an end date.";
-  } else if (startDate > endDate) {
-    dateError = "Choose a start date on or before the end date.";
-  }
+  const dateError = getDateRangeError(dates);
 
   const params = useMemo(() => ({
     startDate,
@@ -61,6 +39,16 @@ export default function useAdUnitReport(searchQuery) {
     const timer = setTimeout(() => setSearch(searchQuery.trim()), 250);
     return () => clearTimeout(timer);
   }, [searchQuery]);
+
+  useLayoutEffect(() => {
+    if (bannerUpdate?.deletedBannerId) {
+      setBanners((current) => current.filter(({ _id }) => _id !== bannerUpdate.deletedBannerId));
+    } else if (bannerUpdate?.savedBanner) {
+      const { savedBanner } = bannerUpdate;
+      setBanners((current) => applySavedBanner(current, savedBanner)
+        .sort((a, b) => a.name.localeCompare(b.name)));
+    }
+  }, [bannerUpdate]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -90,11 +78,16 @@ export default function useAdUnitReport(searchQuery) {
       }
     }).catch(() => {
       if (!controller.signal.aborted) {
-        setResult({ params, refresh, error: "Unable to refresh the report." });
+        setResult((current) => ({
+          params,
+          refresh,
+          report: current?.params === params && current.refresh === refresh ? current.report : undefined,
+          error: "Unable to refresh the report.",
+        }));
       }
     });
     return () => controller.abort();
-  }, [dateError, params, refresh]);
+  }, [dateError, params, refresh, bannerUpdate]);
 
   const breakdown = useMemo(() => {
     const metrics = new Map(report.topAdUnits.map((row) => [String(row.adUnitId), row]));
@@ -108,6 +101,7 @@ export default function useAdUnitReport(searchQuery) {
 
   return {
     dates, setDates, banners, channels, bannerId, setBannerId, channelId, setChannelId,
-    report, loading, optionsLoading, reportError, optionsError, dateError, breakdown, retry,
+    report, loading, optionsLoading, reportError, hasReport: Boolean(currentResult?.report),
+    optionsError, dateError, breakdown, retry,
   };
 }

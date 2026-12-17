@@ -1,16 +1,154 @@
-.app-shell:has(> .reporting-page) {
+.app-shell:has(> .reporting-page:not([hidden])) {
   display: flex;
   flex-direction: column;
 }
 
 .reporting-page {
+  --reporting-gutter: clamp(16px, 3vw, 32px);
   flex: 1;
-  padding: clamp(16px, 2.4vw, 32px) clamp(16px, 5vw, 72px) calc(88px + env(safe-area-inset-bottom));
+  inline-size: min(100%, var(--editor-panel-width));
+  margin-inline: auto;
+  padding-block-end: calc(68px + env(safe-area-inset-bottom));
+  border-inline: 1px solid var(--ink-strong);
 }
 
-.reporting-content {
-  max-width: 1380px;
-  margin-inline: auto;
+.reporting-content > :is(.dashboard-analytics-error, .no-data) {
+  margin: 12px var(--reporting-gutter);
+}
+
+.reporting-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--ink-strong);
+  font-size: var(--text-ui);
+}
+
+.reporting-table-id {
+  inline-size: calc(var(--reporting-gutter) + 11ch + 16px);
+}
+
+.reporting-table-impressions {
+  inline-size: 116px;
+}
+
+.reporting-table-clicks {
+  inline-size: calc(60px + var(--reporting-gutter));
+}
+
+.reporting-table :is(th, td) {
+  padding: 2px 8px;
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.reporting-table tr > :first-child {
+  padding-inline-start: var(--reporting-gutter);
+}
+
+.reporting-table tr > :last-child {
+  padding-inline-end: var(--reporting-gutter);
+}
+
+.reporting-table thead th {
+  position: sticky;
+  inset-block-start: var(--app-header-bottom, 0px);
+  z-index: 1;
+  padding-block: 4px;
+  border-block-end: 1px solid #000;
+  background: var(--bg-base);
+  font-weight: 500;
+}
+
+.reporting-table tbody th {
+  font-weight: 400;
+}
+
+.reporting-table tbody tr:first-child > * {
+  padding-block-start: 10px;
+}
+
+.reporting-table button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-block-size: 38px;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: inherit;
+  cursor: pointer;
+}
+
+.reporting-table thead button {
+  white-space: nowrap;
+}
+
+.reporting-table button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reporting-table button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.reporting-table-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.reporting-table tbody tr > .reporting-table-number:first-child {
+  white-space: nowrap;
+}
+
+.reporting-table .reporting-table-message {
+  padding-block: 16px;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 640px) {
+  .reporting-page {
+    --reporting-gutter: 10px;
+  }
+
+  .reporting-table {
+    font-size: var(--text-compact);
+  }
+
+  .reporting-table-id {
+    inline-size: calc(var(--reporting-gutter) + 11ch + 7px);
+  }
+
+  .reporting-table-impressions {
+    inline-size: 82px;
+  }
+
+  .reporting-table-clicks {
+    inline-size: 52px;
+  }
+
+  .reporting-table :is(th, td) {
+    padding-inline: 4px;
+  }
+
+  .reporting-table tr > :last-child {
+    padding-inline-end: 4px;
+  }
+
+  .reporting-table button {
+    min-block-size: 34px;
+  }
+
+  .reporting-table thead .ui-icon {
+    inline-size: 10px;
+  }
 }
 
 .reporting-summary {
@@ -195,7 +333,7 @@
   z-index: 10;
   inset-inline: 0;
   bottom: 0;
-  background: #000;
+  background: var(--footer-background);
 }
 
 .reporting-filter-inner {
@@ -262,6 +400,7 @@
   outline-offset: -2px;
 }
 
+.reporting-date-popover.filter-popover,
 .reporting-channel-popover.filter-popover,
 .reporting-banner-popover.filter-popover {
   position: absolute;
@@ -381,6 +520,10 @@
 }
 
 @media (max-width: 560px) {
+  .reporting-page {
+    border-inline: 0;
+  }
+
   .reporting-channel-options {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -398,10 +541,6 @@
 }
 
 @media (max-width: 640px) {
-  .reporting-page {
-    padding-block: 12px calc(68px + env(safe-area-inset-bottom));
-  }
-
   .reporting-summary {
     margin-block-end: 16px;
   }
@@ -469,7 +608,7 @@
 
   .reporting-page .reporting-filter-inner {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .reporting-page .reporting-filter-label {

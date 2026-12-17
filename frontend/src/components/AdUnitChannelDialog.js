@@ -27,8 +27,8 @@ export default function AdUnitChannelDialog({ inventories, loading, error, ...pi
   })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 
   return (
-    <Modal isOpen title="Ad Channels" fullScreen={false} contentClassName="editor-panel-modal ad-unit-channel-modal" onClose={pickerProps.onCancel}>
-      <ChannelPicker {...pickerProps} options={options} loading={loading} error={error} inDialog />
+    <Modal isOpen title="Channels" fullScreen={false} contentClassName="editor-panel-modal ad-unit-channel-modal" onClose={pickerProps.onCancel}>
+      <ChannelPicker {...pickerProps} options={options} loading={loading} error={error} confirmLabel="Save" inDialog />
     </Modal>
   );
 }

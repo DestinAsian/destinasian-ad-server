@@ -1,0 +1,199 @@
+.reporting-date-popover.filter-popover {
+  --reporting-date-control-height: 32px;
+  max-inline-size: calc(var(--editor-panel-width) * 0.7);
+  padding: 7px 10px 9px;
+}
+
+.reporting-date-popover > .filter-popover-header {
+  flex: none;
+  gap: 6px;
+  margin-block-end: 0;
+  padding-block-end: 7px;
+  border-block-end: 1px solid var(--line-soft);
+}
+
+.reporting-date-popover > .filter-popover-header h2 {
+  margin: 0;
+  font: inherit;
+}
+
+.reporting-date-popover.filter-popover :is(input[type="date"], select) {
+  min-inline-size: 0;
+  min-block-size: var(--reporting-date-control-height);
+  padding-inline: 6px;
+  font-size: var(--text-detail);
+}
+
+.reporting-date-popover.filter-popover > .filter-popover-header select {
+  inline-size: auto;
+  min-inline-size: 116px;
+}
+
+.reporting-date-calendars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 14px;
+  min-block-size: 0;
+  padding-block: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.reporting-date-field {
+  display: grid;
+  grid-template-columns: 1fr minmax(112px, 1.5fr);
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-detail);
+  font-weight: 500;
+}
+
+.reporting-date-popover .reporting-date-field input {
+  font-weight: 400;
+}
+
+.reporting-calendar-navigation {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 4px;
+  margin-block: 5px;
+}
+
+.reporting-calendar-navigation button,
+.reporting-calendar-days button {
+  display: grid;
+  place-items: center;
+  min-block-size: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-strong);
+  cursor: pointer;
+}
+
+.reporting-calendar-navigation button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.reporting-calendar-days {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--text-detail);
+}
+
+.reporting-calendar-days th {
+  padding-block: 2px;
+  border-block-end: 1px solid var(--line-soft);
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.reporting-calendar-days td {
+  padding: 1px;
+}
+
+.reporting-calendar-days button {
+  inline-size: 100%;
+}
+
+.reporting-calendar-navigation button:enabled:hover,
+.reporting-calendar-days button:hover {
+  background: #f3f3f3;
+}
+
+.reporting-calendar-days button[aria-current="date"]:not([aria-pressed="true"]) {
+  text-decoration: underline;
+}
+
+.reporting-calendar-days button[aria-pressed="true"] {
+  background: #000;
+  color: #fff;
+}
+
+.reporting-date-footer {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  padding-block-start: 7px;
+  border-block-start: 1px solid var(--line-soft);
+}
+
+.reporting-date-footer p {
+  justify-self: start;
+  margin: 0;
+  color: var(--button-danger-bg);
+  font-size: var(--text-detail);
+}
+
+.reporting-date-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.reporting-date-actions > .btn {
+  min-block-size: var(--reporting-date-control-height);
+  padding-inline: 12px;
+  border: 1px solid #000;
+  font-size: var(--text-detail);
+}
+
+.reporting-date-actions > .btn-secondary {
+  background: transparent;
+  color: #000;
+}
+
+.reporting-date-actions > .btn-primary {
+  background: #000;
+  color: #fff;
+}
+
+.reporting-date-actions > .btn-primary:enabled:hover {
+  background: var(--button-primary-hover-bg);
+}
+
+@media (max-width: 480px) {
+  .reporting-date-popover.filter-popover {
+    --reporting-date-control-height: 30px;
+    max-inline-size: 360px;
+    padding: 6px 8px 8px;
+  }
+
+  .reporting-date-calendars {
+    gap: 8px;
+    padding-block: 6px;
+  }
+
+  .reporting-date-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .reporting-calendar-navigation {
+    grid-template-columns: 18px minmax(0, 0.9fr) minmax(0, 1.2fr) 18px;
+    gap: 2px;
+  }
+
+  .reporting-date-popover.filter-popover .reporting-calendar-navigation select {
+    padding-inline: 2px;
+    font-size: var(--text-compact);
+  }
+
+  .reporting-calendar-navigation svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  .reporting-calendar-days {
+    font-size: var(--text-compact);
+  }
+
+  .reporting-calendar-days td {
+    padding-inline: 0;
+  }
+}
