@@ -16,7 +16,6 @@ export default function AuthLayout({ title, titleBesideLogo = false, className =
           {children}
         </section>
       </main>
-      <footer className="app-empty-footer" aria-hidden="true" />
     </div>
   );
 }

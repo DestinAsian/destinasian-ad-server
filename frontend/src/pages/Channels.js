@@ -64,14 +64,14 @@ export default function Channels({ onOpenChannel, onOpenManagement }) {
           <ChannelList key={currentAccount.id} onOpenChannel={onOpenChannel} />
         ) : <p className="channels-picker-empty">No account is available.</p>}
       </main>
-      <footer className="channel-directory-footer" data-app-fixed-footer aria-hidden={!onOpenManagement || undefined}>
-        {onOpenManagement && (
+      {onOpenManagement && (
+        <footer className="channel-directory-footer" data-app-fixed-footer>
           <button type="button" onClick={onOpenManagement}>
             <span>Channel Management</span>
             <UiIcon name="arrow-right" size={16} />
           </button>
-        )}
-      </footer>
+        </footer>
+      )}
     </>
   );
 }

@@ -23,16 +23,19 @@
 }
 
 .app-shell:has(> .channel-directory) {
-  --channel-directory-footer-height: calc(54px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
+}
+
+.app-shell:has(> .channel-directory-footer) {
+  --channel-directory-footer-height: calc(54px + env(safe-area-inset-bottom));
 }
 
 .channel-directory {
   flex: 1;
   inline-size: min(100%, var(--editor-panel-width));
   margin-inline: auto;
-  padding: clamp(16px, 2vw, 28px) var(--content-inline-gutter) calc(32px + var(--channel-directory-footer-height));
+  padding: clamp(16px, 2vw, 28px) var(--content-inline-gutter) calc(32px + var(--channel-directory-footer-height, 0px));
   border-inline: 1px solid var(--ink-strong);
 }
 
@@ -89,7 +92,7 @@
   align-items: center;
   inline-size: 100%;
   min-height: 44px;
-  scroll-margin-block-end: var(--channel-directory-footer-height);
+  scroll-margin-block-end: var(--channel-directory-footer-height, 0px);
   padding: 6px;
   border: 0;
   background: transparent;
@@ -100,6 +103,11 @@
   text-decoration: none;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+.channel-directory .channel-directory-link {
+  min-height: 32px;
+  padding-block: 4px;
 }
 
 .channel-directory-link:is(:hover, :focus-visible, [aria-pressed="true"]) > :last-child {

@@ -473,7 +473,6 @@ function App() {
         />
       )}
       {currentPage === "users" && <Users key={currentAccount?.id} />}
-      <footer className="app-empty-footer" data-app-fixed-footer aria-hidden="true" />
     </div>
   );
 }

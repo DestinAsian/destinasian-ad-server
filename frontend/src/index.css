@@ -93,35 +93,12 @@ textarea {
 }
 
 .app-shell {
-  --app-empty-footer-height: calc(48px + env(safe-area-inset-bottom));
   min-height: 100vh;
   background-color: var(--bg-base);
 }
 
-.app-empty-footer {
-  display: none;
-  position: fixed;
-  z-index: 10;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: var(--app-empty-footer-height);
-  background: var(--footer-background);
-}
-
-.app-shell:not(:has([data-app-fixed-footer]:not(.app-empty-footer))) {
-  padding-block-end: var(--app-empty-footer-height);
-}
-
-.app-shell:not(:has([data-app-fixed-footer]:not(.app-empty-footer))) > .app-empty-footer {
-  display: block;
-}
-
 .app-shell:has(> .auth-container) {
   min-height: 100dvh;
-}
-
-.app-shell > .auth-container {
-  min-height: calc(100dvh - var(--app-empty-footer-height));
 }
 
 .session-validation-warning {

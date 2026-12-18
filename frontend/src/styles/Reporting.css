@@ -60,6 +60,7 @@
   border-block-end: 1px solid #000;
   background: var(--bg-base);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .reporting-table tbody th {
@@ -84,10 +85,6 @@
   text-align: start;
   overflow-wrap: inherit;
   cursor: pointer;
-}
-
-.reporting-table thead button {
-  white-space: nowrap;
 }
 
 .reporting-table button:hover {

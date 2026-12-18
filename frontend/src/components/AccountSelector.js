@@ -32,6 +32,10 @@ function AccountSelector({ switching, onSwitchingChange, disabled, onBeforeSwitc
     return null;
   }
 
+  if (currentAccount.effectiveRole === 'editor' && accounts.length === 1 && accounts[0].id === currentAccount.id) {
+    return <span className="app-account-current-name" title={currentAccount.name}>{currentAccount.name}</span>;
+  }
+
   return (
     <div className="app-account-switcher">
       <select

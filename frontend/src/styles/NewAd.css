@@ -303,12 +303,38 @@
     margin-block-start: 6px;
   }
 
+  :is(.new-ad-page, .banner-edit-modal) .image-upload-actions .btn {
+    justify-content: center;
+    gap: 6px;
+    min-height: var(--control-height-sm);
+    padding: 4px 6px;
+    font-size: var(--text-detail);
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .image-upload-actions .ui-icon {
+    width: 16px;
+    height: 16px;
+  }
+
   :is(.new-ad-page, .banner-edit-modal) .ad-unit-form .form-group {
     gap: 4px;
   }
 
   :is(.new-ad-page, .banner-edit-modal) .ad-unit-date-fields {
-    gap: 10px;
+    gap: 6px;
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-date-fields .form-group > input[type="datetime-local"] {
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-1);
+    font-size: var(--text-compact);
+  }
+
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-date-fields input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    width: 1em;
+    height: 1em;
+    margin: 0;
+    padding: 0;
   }
 }
 
@@ -317,8 +343,8 @@
     border-inline: 0;
   }
 
-  :is(.new-ad-page, .banner-edit-modal) .ad-unit-form :is(.ad-unit-name-field, .ad-unit-url-field, .ad-unit-alt-text-field, .ad-unit-date-fields),
-  :is(.new-ad-page, .banner-edit-modal) :is(.image-upload-actions, .new-ad-channel-trigger) {
+  :is(.new-ad-page, .banner-edit-modal) .ad-unit-form :is(.ad-unit-name-field, .ad-unit-url-field, .ad-unit-alt-text-field),
+  :is(.new-ad-page, .banner-edit-modal) .new-ad-channel-trigger {
     grid-template-columns: minmax(0, 1fr);
     padding-inline-start: 0;
   }

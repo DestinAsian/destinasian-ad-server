@@ -37,7 +37,7 @@ export default function ReportingTable({ breakdown, loading, onOpenBanner }) {
       </colgroup>
       <thead>
         <tr>
-          <th scope="col">Ad ID</th>
+          <th scope="col">AD ID</th>
           {sortableColumns.map((column) => {
             const active = sort.key === column.key;
             return (
