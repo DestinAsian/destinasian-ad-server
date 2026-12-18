@@ -60,11 +60,9 @@ export default function Channels({ onOpenChannel, onOpenManagement }) {
   return (
     <>
       <main className="channel-directory" aria-label="Channels">
-        <div className="channel-directory-content">
-          {currentAccount?.id ? (
-            <ChannelList key={currentAccount.id} onOpenChannel={onOpenChannel} />
-          ) : <p className="channels-picker-empty">No account is available.</p>}
-        </div>
+        {currentAccount?.id ? (
+          <ChannelList key={currentAccount.id} onOpenChannel={onOpenChannel} />
+        ) : <p className="channels-picker-empty">No account is available.</p>}
       </main>
       <footer className="channel-directory-footer" data-app-fixed-footer aria-hidden={!onOpenManagement || undefined}>
         {onOpenManagement && (

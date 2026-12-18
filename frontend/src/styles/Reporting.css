@@ -114,10 +114,6 @@
 }
 
 @media (max-width: 640px) {
-  .reporting-page {
-    --reporting-gutter: 10px;
-  }
-
   .reporting-table {
     font-size: var(--text-compact);
   }
@@ -131,15 +127,11 @@
   }
 
   .reporting-table-clicks {
-    inline-size: 52px;
+    inline-size: calc(48px + var(--reporting-gutter));
   }
 
   .reporting-table :is(th, td) {
     padding-inline: 4px;
-  }
-
-  .reporting-table tr > :last-child {
-    padding-inline-end: 4px;
   }
 
   .reporting-table button {

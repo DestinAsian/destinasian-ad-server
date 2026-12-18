@@ -943,7 +943,7 @@ body:has(.inventory-shell) .toast-viewport {
   body:has(.inventory-shell) .confirm-dialog {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 12px;
-    padding: 16px;
+    padding-block: 16px;
   }
 
   body:has(.inventory-shell) .confirm-dialog-actions {

@@ -138,6 +138,12 @@
 
 }
 
+@media (max-width: 768px), (max-width: 900px) and (max-height: 480px) {
+  .confirm-dialog {
+    padding-inline: var(--content-inline-gutter);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .confirm-dialog-backdrop {
     animation: none;

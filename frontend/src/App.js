@@ -20,7 +20,7 @@ import { bannerLibraryPath, getBannerLibraryChannel, getBannerLibraryPath } from
 import { canManageAccount, getAccessibleAccountPage } from "./utils/accountPermissions";
 import "./styles/Consistency.css";
 
-const defaultPage = "reporting";
+const defaultPage = "bannerLibrary";
 const pageRoutes = {
   bannerLibrary: bannerLibraryPath,
   newAd: "/new-ad",

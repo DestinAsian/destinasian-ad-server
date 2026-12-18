@@ -30,7 +30,10 @@
 
 .channel-directory {
   flex: 1;
+  inline-size: min(100%, var(--editor-panel-width));
+  margin-inline: auto;
   padding: clamp(16px, 2vw, 28px) var(--content-inline-gutter) calc(32px + var(--channel-directory-footer-height));
+  border-inline: 1px solid var(--ink-strong);
 }
 
 .channel-directory-footer {
@@ -65,11 +68,6 @@
 .channel-directory-footer > button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -2px;
-}
-
-.channel-directory-content {
-  max-width: var(--editor-panel-width);
-  margin-inline: auto;
 }
 
 .channel-directory-list {
@@ -273,7 +271,8 @@
 }
 
 @media (max-width: 560px) {
-  .channels-picker {
+  .channels-picker,
+  .channel-directory {
     border-inline: 0;
   }
 

@@ -335,11 +335,6 @@
   outline-offset: 2px;
 }
 
-.modal-content.account-share-modal > .modal-body {
-  --account-share-gutter: var(--space-5);
-  padding-inline: var(--account-share-gutter);
-}
-
 .modal-content.account-share-modal .share-checkbox-item {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -373,10 +368,6 @@
 }
 
 @media (max-width: 768px) {
-  .modal-content.account-share-modal > .modal-body {
-    --account-share-gutter: var(--space-4);
-  }
-
   .account-management {
     --admin-button-height: 40px;
     padding-block: var(--space-4);

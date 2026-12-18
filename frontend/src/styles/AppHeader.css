@@ -1,5 +1,6 @@
 .app-topbar {
   --header-gutter: clamp(16px, 2.4vw, 32px);
+  --header-menu-padding: 6px;
   --header-divider: 1px;
   --header-logo-size: clamp(48px, 4vw, 60px);
   position: sticky;
@@ -375,7 +376,7 @@
   inset-inline-end: var(--header-gutter);
   width: min(220px, calc(100% - 2 * var(--header-gutter)));
   max-block-size: max(0px, calc(100dvh - var(--app-header-bottom, 0px)));
-  padding: 6px;
+  padding: var(--header-menu-padding);
   overflow-y: auto;
 }
 
@@ -496,7 +497,7 @@
     display: none;
     width: min(220px, calc(100% - 2 * var(--header-gutter)));
     max-block-size: max(0px, calc(100dvh - var(--app-header-bottom, 0px)));
-    padding: 6px;
+    padding: var(--header-menu-padding);
     overflow-y: auto;
     border: 1px solid #000;
     border-block-start: 0;
@@ -511,8 +512,16 @@
   .app-nav-links .app-nav-button {
     justify-content: flex-start;
     min-height: 40px;
-    padding-inline: 10px;
     border-radius: 6px;
+  }
+
+  .app-nav-links .app-nav-button,
+  .app-nav-dropdown-menu .app-nav-dropdown-item {
+    padding-inline: calc(var(--content-inline-gutter) - var(--header-menu-padding));
+  }
+
+  .app-nav-dropdown-menu .app-account-section-label {
+    margin-inline: calc(var(--content-inline-gutter) - var(--header-menu-padding));
   }
 
   .app-account-switcher {
