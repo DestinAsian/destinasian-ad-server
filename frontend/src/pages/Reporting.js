@@ -39,7 +39,7 @@ function ReportContent({ searchQuery, bannerUpdate, onOpenBanner, hidden }) {
       ),
     },
     {
-      key: "ad-unit", label: "Select Banner Ad", shortLabel: "Banner",
+      key: "ad-unit", label: "Select Ad",
       renderPopover: (popoverProps) => (
         <ReportingBannerPopover
           {...popoverProps}
@@ -54,7 +54,7 @@ function ReportContent({ searchQuery, bannerUpdate, onOpenBanner, hidden }) {
       ),
     },
     {
-      key: "channel", label: "Select Channels", shortLabel: "Channels",
+      key: "channel", label: "Select Channel",
       renderPopover: (popoverProps) => (
         <ReportingChannelPopover
           {...popoverProps}

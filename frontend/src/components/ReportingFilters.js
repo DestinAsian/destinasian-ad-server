@@ -43,7 +43,6 @@ export default function ReportingFilters({ fields, groupLabel = "Report filters"
             <button
               type="button"
               className="reporting-filter-trigger"
-              aria-label={field.shortLabel ? field.label : undefined}
               aria-haspopup={field.renderPopover ? "dialog" : undefined}
               aria-expanded={field.onOpen ? undefined : openFilter === field.key}
               aria-controls={field.onOpen || (field.renderPopover && openFilter !== field.key)
@@ -58,12 +57,7 @@ export default function ReportingFilters({ fields, groupLabel = "Report filters"
                 setOpenFilter((current) => current === field.key ? null : field.key);
               }}
             >
-              {field.shortLabel ? (
-                <>
-                  <span className="reporting-filter-label">{field.label}</span>
-                  <span className="reporting-filter-short-label">{field.shortLabel}</span>
-                </>
-              ) : field.label}
+              {field.label}
             </button>
 
             {!field.renderPopover && <div

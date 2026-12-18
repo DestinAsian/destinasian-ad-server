@@ -93,7 +93,7 @@
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding: clamp(16px, 4vw, 40px);
+  padding: clamp(16px, 4vw, 40px) var(--content-inline-gutter);
 }
 
 .auth-container .auth-card {

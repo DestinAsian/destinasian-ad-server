@@ -3,7 +3,7 @@
   flex: 1;
   width: min(100%, var(--channels-picker-width));
   margin-inline: auto;
-  padding: clamp(24px, 5vw, 64px) clamp(16px, 3.5vw, 52px) calc(86px + env(safe-area-inset-bottom));
+  padding: clamp(24px, 5vw, 64px) var(--framed-content-inline-gutter) calc(86px + env(safe-area-inset-bottom));
   border-inline: 1px solid var(--ink-strong);
   background: var(--bg-popup);
 }
@@ -35,7 +35,7 @@
   flex: 1;
   inline-size: min(100%, var(--editor-panel-width));
   margin-inline: auto;
-  padding: clamp(16px, 2vw, 28px) var(--content-inline-gutter) calc(32px + var(--channel-directory-footer-height, 0px));
+  padding: clamp(16px, 2vw, 28px) var(--framed-content-inline-gutter) calc(32px + var(--channel-directory-footer-height, 0px));
   border-inline: 1px solid var(--ink-strong);
 }
 
@@ -105,8 +105,12 @@
   cursor: pointer;
 }
 
-.channel-directory .channel-directory-link {
-  min-height: 32px;
+.channel-directory .channel-directory-link,
+.banner-library-channel-list .channel-directory-link,
+.ad-unit-channel-modal .channels-picker-option,
+.inventory-filter-options .inventory-filter-option,
+.reporting-channel-options .reporting-channel-option {
+  min-block-size: 32px;
   padding-block: 4px;
 }
 
@@ -237,23 +241,10 @@
   flex: 1;
   min-height: 0;
   align-content: start;
+  row-gap: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 var(--editor-panel-gutter) 16px;
-}
-
-:is(
-  .ad-unit-channel-modal .channels-picker-option,
-  .banner-library-channel-list .channel-directory-link,
-  .reporting-channel-options .reporting-channel-option
-) {
-  min-block-size: 0;
-  padding-block: var(--channel-popup-row-padding, 7px);
-  line-height: 1.35;
-}
-
-.banner-library-channel-list .channel-directory-list > li {
-  padding-block-end: 2px;
 }
 
 .ad-unit-channel-modal .channels-picker-empty {
@@ -281,6 +272,7 @@
 @media (max-width: 560px) {
   .channels-picker,
   .channel-directory {
+    padding-inline: var(--content-inline-gutter);
     border-inline: 0;
   }
 
@@ -294,9 +286,5 @@
 
   .channels-picker-option {
     padding-block: 12px;
-  }
-
-  :is(.ad-unit-channel-modal, .banner-library-channel-list, .reporting-channel-options) {
-    --channel-popup-row-padding: 10px;
   }
 }

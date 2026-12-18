@@ -12,7 +12,7 @@
 .new-ad-page .ad-unit-form {
   width: min(100%, var(--editor-panel-width));
   margin-inline: auto;
-  padding: clamp(16px, 2.5vw, 32px) clamp(16px, 4vw, 68px) calc(86px + env(safe-area-inset-bottom));
+  padding: clamp(16px, 2.5vw, 32px) var(--framed-content-inline-gutter) calc(86px + env(safe-area-inset-bottom));
   border-inline: 1px solid var(--ink-strong);
   gap: 18px;
 }
@@ -340,6 +340,7 @@
 
 @media (max-width: 560px) {
   .new-ad-page .ad-unit-form {
+    padding-inline: var(--content-inline-gutter);
     border-inline: 0;
   }
 

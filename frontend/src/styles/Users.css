@@ -1,7 +1,7 @@
 .users-page {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 24px;
+  padding: 24px var(--content-inline-gutter);
 }
 
 .users-header h2 {
@@ -304,7 +304,7 @@
 
 @media (max-width: 768px) {
   .users-page {
-    padding: 16px;
+    padding-block: 16px;
   }
 }
 

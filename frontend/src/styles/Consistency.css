@@ -15,11 +15,15 @@
 }
 
 .filter-popover {
-  padding: 10px 14px 14px;
+  padding: 10px var(--content-inline-gutter) 14px;
   border: 1px solid #000;
   border-radius: var(--radius-section);
   background: var(--bg-popup);
   color: var(--ink-strong);
+}
+
+.reporting-date-popover.filter-popover {
+  padding-inline: var(--content-inline-gutter);
 }
 
 .filter-popover-header {
@@ -407,12 +411,6 @@
 }
 
 /* Cards, tables and data-heavy pages */
-.users-page,
-.account-management {
-  padding-left: var(--space-6);
-  padding-right: var(--space-6);
-}
-
 .campaigns-section-panel,
 .dashboard-breakdown-panel,
 .dashboard-chart-panel,
@@ -1087,71 +1085,25 @@ body:has(.app-shell > :is(.banner-library, .new-ad-page, .inventory-page, .chann
   box-shadow: none;
 }
 
+/* The gallery and channel picker already pad their scrollable content. */
+.modal-content:not(:where(.media-gallery-modal)) > .modal-header,
+.modal-content:not(:where(.media-gallery-modal, .ad-unit-channel-modal)) > .modal-body,
+.modal-content > .modal-footer,
+.ad-unit-channel-modal .channels-picker-actions,
+.banner-edit-modal .ad-unit-form .form-actions {
+  padding-inline: var(--content-inline-gutter);
+}
+
 @media (max-width: 768px), (max-width: 900px) and (max-height: 480px) {
-  :root {
-    --editor-panel-gutter: var(--content-inline-gutter);
-  }
-
-  .filter-popover,
-  .app-search-panel.filter-popover,
-  .reporting-date-popover.filter-popover {
-    padding-inline: var(--content-inline-gutter);
-  }
-
-  /* The gallery and channel picker already pad their scrollable content. */
-  .modal-content:not(:where(.media-gallery-modal)) > .modal-header,
-  .modal-content:not(:where(.media-gallery-modal, .ad-unit-channel-modal)) > .modal-body,
-  .modal-content > .modal-footer,
-  .ad-unit-channel-modal .channels-picker-actions,
-  .banner-edit-modal .ad-unit-form .form-actions {
-    padding-inline: var(--content-inline-gutter);
-  }
-
-  .modal-content.editor-panel-modal.media-gallery-modal {
-    --media-picker-gutter: var(--content-inline-gutter);
-  }
-
-  .banner-library-channel-actions {
-    padding-inline: 0;
-  }
-
-  :is(.users-page, .auth-container, .report-integrations) {
-    padding-inline: var(--content-inline-gutter);
-  }
-
   .new-ad-page .ad-unit-form,
   .channel-directory,
   .reporting-page,
   .inventory-page:is(.inventory-with-filters, .inventory-create-page) {
-    /* Count the frame's 1px border toward the same inset as Banner Library. */
-    --page-inline-padding: calc(var(--content-inline-gutter) - 1px);
     inline-size: 100%;
   }
 
   .new-ad-page {
     --banner-editor-field-width: 100%;
-  }
-
-  .new-ad-page .ad-unit-form,
-  .channel-directory,
-  .inventory-page.inventory-create-page {
-    padding-inline: var(--page-inline-padding);
-  }
-
-  .reporting-page {
-    --reporting-gutter: var(--page-inline-padding);
-  }
-
-  .inventory-page.inventory-with-filters {
-    --inventory-frame-gutter: var(--page-inline-padding);
-  }
-}
-
-@media (max-width: 560px) {
-  .new-ad-page .ad-unit-form,
-  .channel-directory,
-  .reporting-page {
-    --page-inline-padding: var(--content-inline-gutter);
   }
 }
 

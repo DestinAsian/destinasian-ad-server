@@ -1,7 +1,7 @@
 .report-integrations {
   --admin-button-height: var(--control-height-sm);
   width: 100%;
-  padding: var(--space-5) clamp(16px, 3vw, 48px);
+  padding: var(--space-5) var(--content-inline-gutter);
 }
 
 .report-integration-page-header {

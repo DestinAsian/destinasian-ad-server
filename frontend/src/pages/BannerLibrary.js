@@ -296,13 +296,12 @@ function BannerGallery({
           className="banner-library-channel-panel filter-popover"
           id="banner-library-channel-panel"
           role={channelOpen ? "dialog" : undefined}
-          aria-labelledby={channelOpen ? "banner-library-channel-title" : undefined}
+          aria-label={channelOpen ? "Channels" : undefined}
           hidden={!channelOpen}
         >
           {channelOpen && (
             <>
-              <div className="filter-popover-header">
-                <span id="banner-library-channel-title">Channels</span>
+              <div className="banner-library-channel-content">
                 <button
                   ref={channelCloseRef}
                   type="button"
@@ -312,28 +311,28 @@ function BannerGallery({
                 >
                   <UiIcon name="close" size={18} />
                 </button>
-              </div>
-              <div className="banner-library-channel-list">
-                {!channelOptions ? (
-                  <p className="channels-picker-empty" role="status">Loading channels…</p>
-                ) : channelOptions.error ? (
-                  <div className="channels-picker-empty">
-                    <p role="alert">{channelOptions.error}</p>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
-                      setChannelOptions(null);
-                      setChannelAttempt((previous) => previous + 1);
-                    }}>
-                      Retry
-                    </button>
-                  </div>
-                ) : (
-                  <ChannelDirectoryList
-                    channels={channelOptions.channels}
-                    counts={countBannersByChannel(result.adUnits)}
-                    selectedId={draftChannelId}
-                    onSelectChannel={setDraftChannelId}
-                  />
-                )}
+                <div className="banner-library-channel-list">
+                  {!channelOptions ? (
+                    <p className="channels-picker-empty" role="status">Loading channels…</p>
+                  ) : channelOptions.error ? (
+                    <div className="channels-picker-empty">
+                      <p role="alert">{channelOptions.error}</p>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+                        setChannelOptions(null);
+                        setChannelAttempt((previous) => previous + 1);
+                      }}>
+                        Retry
+                      </button>
+                    </div>
+                  ) : (
+                    <ChannelDirectoryList
+                      channels={channelOptions.channels}
+                      counts={countBannersByChannel(result.adUnits)}
+                      selectedId={draftChannelId}
+                      onSelectChannel={setDraftChannelId}
+                    />
+                  )}
+                </div>
               </div>
               <div className="banner-library-channel-actions">
                 <button

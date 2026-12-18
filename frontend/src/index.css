@@ -52,9 +52,10 @@
   --radius-panel: 16px;
   --radius-section: 12px;
   --content-max-width: 1380px;
-  --content-inline-gutter: clamp(16px, 5vw, 64px);
+  --content-inline-gutter: 16px;
+  --framed-content-inline-gutter: calc(var(--content-inline-gutter) - 1px);
   --editor-panel-width: 720px;
-  --editor-panel-gutter: clamp(16px, 4vw, 64px);
+  --editor-panel-gutter: var(--content-inline-gutter);
   --shadow-soft: 0 4px 14px rgba(17, 24, 28, 0.045);
   --focus-ring: 0 0 0 3px rgba(140, 184, 193, 0.2);
   --transition-fast: 120ms ease;
