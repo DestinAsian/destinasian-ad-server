@@ -39,7 +39,9 @@ test('a channel report shows previously linked banners with history and currentl
   }));
 
   const selectChannel = async (label) => {
-    await act(async () => host.querySelector('[aria-label="Select Channels"]').click());
+    const trigger = [...host.querySelectorAll('.reporting-filter-trigger')]
+      .find((button) => button.textContent.trim() === 'Select Channel');
+    await act(async () => trigger.click());
     await act(async () => host.querySelector(`[aria-label="${label}, 1 linked banner"]`).click());
   };
   const reportRows = () => [...host.querySelectorAll('.reporting-table tbody tr')]
